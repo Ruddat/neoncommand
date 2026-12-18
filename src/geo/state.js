@@ -1,5 +1,6 @@
 // ====== GAME STATE ======
-import { NATIONS, ALLY_MAP, WIN_ROUNDS } from './data.js';
+import { NATIONS, ALLY_MAP } from './data.js';
+import { createAIState } from './ai.js';
 
 export function createState() {
   return {
@@ -133,25 +134,3 @@ export function selectNation(G, key) {
   G.enemyNations = Object.keys(NATIONS).filter(k => k !== key);
   G.allies.forEach(a => G.hostility[a] = Math.max(0, G.hostility[a] - 15));
 }
-
-function createAIState(key) {
-  const n = NATIONS[key];
-  return {
-    money: n.money,
-    income: 10 + n.eco * 2,
-    mil: n.mil * 2,
-    tech: 0,
-    defense: n.mil,
-    offense: 0,
-    buildings: [],
-    buildTimer: 0,
-    buildRate: n.buildRate,
-    personality: n.personality,
-    upgradeTimer: 0,
-    upgradeCooldown: 20,
-    lastBuildType: null,
-    totalBuilt: 0,
-  };
-}
-
-export { createAIState };

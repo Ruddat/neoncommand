@@ -1,5 +1,12 @@
 // ====== HELPER FUNCTIONS ======
 
+// Sum of (level * perLevel) over all buildings of one type
+export function sumLevels(buildings, type, perLevel = 1) {
+  let s = 0;
+  for (const b of buildings) if (b.type === type) s += perLevel * b.level;
+  return s;
+}
+
 // Random number in range [a, b)
 export function rnd(a, b) {
   return a + Math.random() * (b - a);

@@ -4,6 +4,7 @@ import { NATIONS, BLDS, MAP_POS, ALLY_MAP } from './data.js';
 import { rnd, burst, floatText, addLog, scheduleEvent } from './helpers.js';
 import { spawnMushroom, spawnShockwave, spawnEMP, spawnSmoke, showBanner } from './effects.js';
 import { playBoom, playNuke, playSiren, playBuild, playAlert, playNuclearWinter } from './audio.js';
+import { removeAIBuilding } from './ai.js';
 
 // ====== NUKE COUNTER ======
 // One nuclear strike counts once, no matter how many missiles it has.
@@ -105,14 +106,11 @@ function resolveAttack(G, fromKey, strength) {
     const cTravelTime = Math.hypot(atx - pfx, aty - pfy) / cSpeed;
     scheduleEvent(G, cTravelTime + 0.5, () => {
       if (ai && ai.buildings.length > 0) {
-        const idx = Math.floor(Math.random() * ai.buildings.length); const b = ai.buildings[idx];
+        const b = removeAIBuilding(ai, Math.floor(Math.random() * ai.buildings.length));
         burst(G, b.x, b.y, '#a855f7', 20, 1.5); floatText(G, b.x, b.y - 25, 'ZERST\u00d6RT!', '#a855f7', 18);
         spawnMushroom(G, b.x, b.y, '#a855f7', 0.7);
         G.aiExplosions.push({ x: b.x, y: b.y, life: 1, max: 1, size: rnd(25, 50) });
-        addLog(G, `\u{1F680} Gegenangriff zerst\u00f6rt ${n.flag} ${BLDS[b.type].label}!`, 'p'); ai.buildings.splice(idx, 1);
-        if (b.type === 'milbase') ai.mil = Math.max(0, ai.mil - 3 * b.level);
-        if (b.type === 'defense') ai.defense = Math.max(0, ai.defense - 5 * b.level);
-        if (b.type === 'silo') ai.offense = Math.max(0, ai.offense - 15 * b.level);
+        addLog(G, `\u{1F680} Gegenangriff zerst\u00f6rt ${n.flag} ${BLDS[b.type].label}!`, 'p');
       }
       addLog(G, `\u{1F680} Gegenangriff auf ${n.flag} ${n.name}!`, 'p'); playBoom(0.3);
     });
@@ -161,13 +159,10 @@ export function counterAttack(G, targetKey) {
 
   scheduleEvent(G, timeToTarget + count * 0.25 + 0.5, () => {
     if (ai && ai.buildings.length > 0) {
-      const idx = Math.floor(Math.random() * ai.buildings.length); const b = ai.buildings[idx];
+      const b = removeAIBuilding(ai, Math.floor(Math.random() * ai.buildings.length));
       burst(G, b.x, b.y, '#ff345d', 20, 1.5); floatText(G, b.x, b.y - 25, 'BOOM!', '#ff345d', 20);
       spawnMushroom(G, b.x, b.y, '#a855f7', 1);
-      addLog(G, `\u{1F4A5} ${BLDS[b.type].label} von ${n.flag} zerst\u00f6rt!`, 'p'); ai.buildings.splice(idx, 1);
-      if (b.type === 'milbase') ai.mil = Math.max(0, ai.mil - 3 * b.level);
-      if (b.type === 'defense') ai.defense = Math.max(0, ai.defense - 5 * b.level);
-      if (b.type === 'silo') ai.offense = Math.max(0, ai.offense - 15 * b.level);
+      addLog(G, `\u{1F4A5} ${BLDS[b.type].label} von ${n.flag} zerst\u00f6rt!`, 'p');
     }
     addLog(G, `\u{1F680} Angriff auf ${n.flag} ${n.name} abgeschlossen!`, 'p'); playNuke(0.5);
     G.hostility[targetKey] += 20;

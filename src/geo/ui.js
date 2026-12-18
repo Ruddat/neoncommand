@@ -1,6 +1,5 @@
 // ====== UI SYSTEM (HUD, Intel, BuildBar) — PIMPED EDITION ======
-import { NATIONS, BLDS, MAP_POS } from './data.js';
-import { playAlert } from './audio.js';
+import { NATIONS, BLDS } from './data.js';
 
 // Stat bar helper — returns HTML for a mini progress bar with gradient
 function statBar(label, value, maxVal, color, icon = '') {
@@ -27,7 +26,6 @@ export function drawHUD(G) {
   const nt = Math.max(0, Math.ceil(G.turnLength - G.turnTimer));
   const aiBldCount = G.enemyNations.reduce((s, k) => s + (G.ai[k]?.buildings.length || 0), 0);
   const moneyColor = G.money > 200 ? '#fbbf24' : G.money > 50 ? '#ffb000' : '#ff345d';
-  const moneyPct = Math.min(100, Math.max(0, G.money / 5));
   const diploCount = G.diplomacyCooldown > 0 ? Math.ceil(G.diplomacyCooldown) : 0;
 
   // Turn progress bar

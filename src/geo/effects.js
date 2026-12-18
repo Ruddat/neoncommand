@@ -1,5 +1,5 @@
 // ====== WOW EFFECTS ======
-import { rnd, burst, floatText } from './helpers.js';
+import { rnd, burst } from './helpers.js';
 import { playDramatic, playEMP as playEMPSound } from './audio.js';
 
 // ====== DRAMATIC BANNER ======

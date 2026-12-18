@@ -343,22 +343,28 @@ neoncommand/
 ├── vite.config.js          # Vite Build-Konfiguration
 ├── package.json
 ├── public/
-│   └── audio/
-│       ├── defcon-ice-room.mp3
-│       ├── red-alert-at-dawn.mp3
-│       └── fallout-protocol.mp3
+│   ├── audio/              # Musik (defcon-ice-room, red-alert-at-dawn, fallout-protocol)
+│   └── img/startscreen.png # Titelbild
 └── src/
-    ├── geo/
-    │   ├── game.js         # Haupspielloop, State, Keybindings
-    │   ├── state.js        # Spielzustand & Nationen-Definitionen
-    │   ├── render.js       # Canvas Rendering, Wetter, Effekte
-    │   ├── combat.js       # Kampfsystem, Nuklearwinter
-    │   ├── ai.js           # KI-Verhalten & Baustategie
-    │   ├── audio.js        # Web Audio API + MP3 Musiksystem
-    │   ├── events.js       # Zufällige Ereignisse
-    │   ├── ui.js           # HUD, DEFCON-Anzeige, Eventlog
-    │   └── intel.js        # Intel-Panel (Spionage-Infos)
-    └── tower/              # Tower Defense Module
+    ├── style.css
+    ├── geo/                # ── Geopolitik ──
+    │   ├── game.js         # Hauptspielloop, Spieler-Aktionen, Ereignisse, Eingabe
+    │   ├── data.js         # Nationen, Gebäude, Kartenpositionen, Siegbedingung
+    │   ├── state.js        # Spielzustand & Nationenauswahl
+    │   ├── ai.js           # KI-Verhalten, Baustrategie, KI-Zustand
+    │   ├── combat.js       # Angriffe, Atomschläge, Nuklearwinter
+    │   ├── effects.js      # Pilzwolken, Schockwellen, EMP, Banner, DEFCON
+    │   ├── renderer.js     # Canvas: Titel, Auswahl, Weltkarte, Wetter
+    │   ├── ui.js           # HUD, Intel-Panel, Bauleiste
+    │   ├── audio.js        # Web Audio API + MP3-Musiksystem
+    │   └── helpers.js      # Partikel, Log, geplante Ereignisse
+    │                       # ── Tower Defense (old-index.html) ──
+    ├── main.js             # Einstieg Tower Defense
+    ├── core/               # Game-Loop & Renderer
+    ├── systems/            # Wellen, Kampf, Bosse, Synergien, Audio …
+    ├── ui/                 # HUD
+    ├── config/             # Turm-Definitionen
+    └── maps/               # Entwicklungs-Roadmap
 ```
 
 ---

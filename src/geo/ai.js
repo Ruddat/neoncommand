@@ -1,7 +1,6 @@
 // ====== AI SYSTEM ======
-import { NATIONS, BLDS } from './data.js';
-import { rnd, burst, floatText, addLog } from './helpers.js';
-import { spawnShockwave } from './effects.js';
+import { NATIONS, BLDS, MAP_POS } from './data.js';
+import { rnd, burst, floatText, addLog, sumLevels } from './helpers.js';
 import { playBuildAI } from './audio.js';
 
 export function createAIState(key) {
@@ -22,6 +21,16 @@ export function createAIState(key) {
     lastBuildType: null,
     totalBuilt: 0,
   };
+}
+
+// Remove one AI building (sabotage, missile hit) and its stat bonus
+export function removeAIBuilding(ai, idx) {
+  const b = ai.buildings[idx];
+  ai.buildings.splice(idx, 1);
+  if (b.type === 'milbase') ai.mil = Math.max(0, ai.mil - 3 * b.level);
+  if (b.type === 'defense') ai.defense = Math.max(0, ai.defense - 5 * b.level);
+  if (b.type === 'silo') ai.offense = Math.max(0, ai.offense - 15 * b.level);
+  return b;
 }
 
 function aiPickBuild(key, G) {
@@ -150,25 +159,13 @@ export function updateAI(key, G, dt, W, H) {
   const n = NATIONS[key];
   if (!ai) return;
 
-  const facs = ai.buildings.filter(b => b.type === 'factory');
-  const facIncome = facs.reduce((s, b) => s + 15 * b.level, 0);
-  ai.income = 10 + n.eco * 2 + facIncome;
+  const bl = ai.buildings;
+  ai.income = 10 + n.eco * 2 + sumLevels(bl, 'factory', 15);
   ai.money += ai.income * dt;
-
-  const labs = ai.buildings.filter(b => b.type === 'lab');
-  const labTech = labs.reduce((s, b) => s + 2 * b.level, 0);
-  ai.tech += labTech * dt;
-
-  const mils = ai.buildings.filter(b => b.type === 'milbase');
-  const milGrowth = mils.reduce((s, b) => s + 0.5 * b.level, 0);
-  ai.mil += (0.5 + milGrowth) * dt;
-
-  const defs = ai.buildings.filter(b => b.type === 'defense');
-  const defTotal = defs.reduce((s, b) => s + 5 * b.level, 0);
-  const silos = ai.buildings.filter(b => b.type === 'silo');
-  const siloTotal = silos.reduce((s, b) => s + 15 * b.level, 0);
-  ai.defense = n.mil + defTotal;
-  ai.offense = siloTotal;
+  ai.tech += sumLevels(bl, 'lab', 2) * dt;
+  ai.mil += (0.5 + sumLevels(bl, 'milbase', 0.5)) * dt;
+  ai.defense = n.mil + sumLevels(bl, 'defense', 5);
+  ai.offense = sumLevels(bl, 'silo', 15);
 
   // Balance of Power: non-allied AI builds faster when player has many allies
   const isAlly = G.allies.includes(key);
@@ -188,5 +185,3 @@ export function updateAI(key, G, dt, W, H) {
   const upgradeSpeed = isAlly ? 1 : buildSpeedMultiplier;
   if (ai.upgradeTimer >= ai.upgradeCooldown / upgradeSpeed && ai.buildings.length >= 3) { ai.upgradeTimer = 0; aiUpgrade(key, G); }
 }
-
-import { MAP_POS } from './data.js';

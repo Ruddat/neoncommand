@@ -1,13 +1,13 @@
 // ====== MAIN GAME MODULE (Entry Point for Geopolitik) ======
 import { NATIONS, BLDS, MAP_POS, ALLY_MAP, WIN_ROUNDS, WIN_ALLIES } from './data.js';
 import { createState, selectNation } from './state.js';
-import { rnd, burst, floatText, addLog, scheduleEvent, processScheduledEvents, clearScheduledEvents } from './helpers.js';
-import { spawnShockwave, spawnMushroom, spawnSmoke, spawnEMP, showBanner, calcDefcon, updateDefconDisplay } from './effects.js';
-import { updateAI } from './ai.js';
+import { burst, floatText, addLog, processScheduledEvents, sumLevels } from './helpers.js';
+import { spawnShockwave, spawnEMP, showBanner, calcDefcon, updateDefconDisplay, drawScreenCrack } from './effects.js';
+import { updateAI, removeAIBuilding } from './ai.js';
 import { drawTitleScreen, drawCountrySelect, drawWorldMap, drawGameOver, drawVictory } from './renderer.js';
 import { launchAttack, counterAttack, aiVsAiAttack, setDimensions, NUKES_FOR_WINTER } from './combat.js';
 import { drawHUD, drawIntel, drawBuildBar, setupBuildBarEvents } from './ui.js';
-import { initAudio, playBuild, playAlert, playBoom, playSiren, playVictory as playVictorySound, startMusic, stopMusic, updateMusic } from './audio.js';
+import { initAudio, playBuild, playAlert, playBoom, playSiren, playSpy, playVictory as playVictorySound, startMusic, stopMusic, updateMusic } from './audio.js';
 
 // ====== CANVAS SETUP ======
 const cv = document.getElementById('gc');
@@ -101,18 +101,13 @@ function executeSpyMission(G, targetKey) {
   if (roll < 0.35) {
     // SABOTAGE: Destroy a random building
     if (ai && ai.buildings.length > 0) {
-      const idx = Math.floor(Math.random() * ai.buildings.length);
-      const b = ai.buildings[idx];
+      const b = removeAIBuilding(ai, Math.floor(Math.random() * ai.buildings.length));
       const spec = BLDS[b.type];
       burst(G, b.x, b.y, '#ff2bd6', 25, 1.5);
       burst(G, b.x, b.y, '#ffffff', 10, 0.8);
       floatText(G, b.x, b.y - 25, `\u{1F4A5} SABOTAGE!`, '#ff2bd6', 18);
       spawnShockwave(G, b.x, b.y, '#ff2bd6', 80);
       addLog(G, `\u{1F575}\uFE0F Sabotage! ${n.flag} ${spec.label} zerst\u00f6rt!`, 'p');
-      ai.buildings.splice(idx, 1);
-      if (b.type === 'milbase') ai.mil = Math.max(0, ai.mil - 3 * b.level);
-      if (b.type === 'defense') ai.defense = Math.max(0, ai.defense - 5 * b.level);
-      if (b.type === 'silo') ai.offense = Math.max(0, ai.offense - 15 * b.level);
       G.hostility[targetKey] = Math.min(100, G.hostility[targetKey] + 10);
       playBoom(0.4);
     } else {
@@ -133,7 +128,7 @@ function executeSpyMission(G, targetKey) {
     addLog(G, `\u{1F575}\uFE0F Intel: ${n.flag} — ${intel.join(' | ')}`, 'c');
     addLog(G, `\u{1F575}\uFE0F Beziehungen zu ${n.flag} verbessert durch verdeckte Diplomatie! (-${intelBonus})`, 'g');
     spawnShockwave(G, px, py, '#ff2bd6', 100);
-    playBuild();
+    playSpy();
   } else if (roll < 0.8) {
     // STEAL MONEY
     const stolen = Math.floor(30 + spyPower * 20 + Math.random() * 40);
@@ -143,7 +138,7 @@ function executeSpyMission(G, targetKey) {
     burst(G, px, py, '#ff2bd6', 20, 1);
     addLog(G, `\u{1F575}\uFE0F Geld gestohlen! +${stolen}$ von ${n.flag}!`, 'p');
     G.hostility[targetKey] = Math.min(100, G.hostility[targetKey] + 5);
-    playBuild();
+    playSpy();
   } else {
     // CAUGHT! Spy fails, hostility increases
     G.hostility[targetKey] = Math.min(100, G.hostility[targetKey] + 15);
@@ -166,27 +161,19 @@ function updateGame(dt) {
   if (G.attackCooldown > 0) G.attackCooldown -= dt;
 
   // Player income (Nuclear Winter penalty)
-  const facs = G.buildings.filter(b => b.type === 'factory');
-  const facIncome = facs.reduce((s, b) => s + 15 * b.level, 0);
+  const bl = G.buildings;
   const winterPenalty = G.nuclearWinter ? 0.7 : 1; // -30% income
-  G.income = (10 + NATIONS[G.nation].eco * 2 + facIncome) * winterPenalty; G.money += G.income * dt;
-  const labs = G.buildings.filter(b => b.type === 'lab');
-  const labTech = labs.reduce((s, b) => s + 2 * b.level, 0);
-  G.tech += labTech * dt;
-  const mils = G.buildings.filter(b => b.type === 'milbase');
-  const milGrowth = mils.reduce((s, b) => s + 0.5 * b.level, 0);
-  G.mil += (0.5 + milGrowth) * dt;
-  const defs = G.buildings.filter(b => b.type === 'defense');
-  const defTotal = defs.reduce((s, b) => s + 5 * b.level, 0);
-  const silos = G.buildings.filter(b => b.type === 'silo');
-  const siloTotal = silos.reduce((s, b) => s + 15 * b.level, 0);
-  G.defense = NATIONS[G.nation].mil + defTotal;
-  G.offense = siloTotal;
+  G.income = (10 + NATIONS[G.nation].eco * 2 + sumLevels(bl, 'factory', 15)) * winterPenalty;
+  G.money += G.income * dt;
+  G.tech += sumLevels(bl, 'lab', 2) * dt;
+  G.mil += (0.5 + sumLevels(bl, 'milbase', 0.5)) * dt;
+  G.defense = NATIONS[G.nation].mil + sumLevels(bl, 'defense', 5);
+  G.offense = sumLevels(bl, 'silo', 15);
 
   // Spies update
   if (G.spyCooldown > 0) G.spyCooldown -= dt;
   if (G.diplomacyCooldown > 0) G.diplomacyCooldown -= dt;
-  G.spies = G.buildings.filter(b => b.type === 'spyhq').reduce((s, b) => s + b.level, 0);
+  G.spies = sumLevels(bl, 'spyhq');
 
   // Trade route pulse animation
   G.tradePulse = (G.tradePulse || 0) + dt * 2;
@@ -484,23 +471,7 @@ function draw() {
   cx.restore();
 
   // Screen crack overlay
-  if (G.screenCrack) {
-    const alpha = Math.min(1, G.screenCrack.life / 1);
-    cx.save(); cx.globalAlpha = alpha * 0.4; cx.strokeStyle = '#ff345d'; cx.lineWidth = 2;
-    const cx_ = W / 2, cy_ = H / 2;
-    for (let i = 0; i < 8; i++) {
-      const angle = i * 0.785 + rnd(-0.2, 0.2);
-      cx.beginPath(); cx.moveTo(cx_, cy_);
-      let lx = cx_, ly = cy_;
-      for (let s = 0; s < 5; s++) {
-        lx += Math.cos(angle + rnd(-0.3, 0.3)) * rnd(30, 80);
-        ly += Math.sin(angle + rnd(-0.3, 0.3)) * rnd(30, 80);
-        cx.lineTo(lx, ly);
-      }
-      cx.stroke();
-    }
-    cx.restore();
-  }
+  drawScreenCrack(cx, G, W, H);
 
   // Red flash overlay for low DEFCON
   if (G.defcon <= 2 && G.mode === 'playing') {

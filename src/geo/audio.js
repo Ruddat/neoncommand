@@ -20,7 +20,7 @@ const TRACKS = {
 
 let currentTrack = null; // 'peace' | 'tension' | 'war'
 let audioElement = null;
-let musicVolume = 0.35;
+const musicVolume = 0.35;
 let fadeInterval = null;
 
 export function startMusic(G) {
@@ -129,11 +129,6 @@ export function updateMusic(G) {
     // Smoothly adjust
     audioElement.volume += (targetVolume - audioElement.volume) * 0.1;
   }
-}
-
-export function setMusicVolume(v) {
-  musicVolume = Math.max(0, Math.min(1, v));
-  if (audioElement) audioElement.volume = musicVolume;
 }
 
 // ====== SYNTHESIZED SOUND EFFECTS ======

@@ -3,7 +3,7 @@ import { NATIONS, BLDS, MAP_POS } from './data.js';
 import { rnd } from './helpers.js';
 import {
   drawMushroomCloud, drawShockwave, drawEMP, drawBanner,
-  drawScanlines, drawScreenCrack,
+  drawScanlines,
 } from './effects.js';
 
 // ====== TITLE SCREEN IMAGE ======
@@ -14,7 +14,7 @@ try {
   titleImg.onload = () => { titleImgLoaded = true; };
   titleImg.onerror = () => { titleImgLoaded = false; };
   titleImg.src = '/img/startscreen.png';
-} catch (e) { titleImgLoaded = false; }
+} catch { titleImgLoaded = false; }
 
 // ====== DRAW: TITLE SCREEN ======
 export function drawTitleScreen(cx, G, W, H) {
@@ -718,7 +718,7 @@ export function drawWorldMap(cx, G, W, H, canBuild) {
   drawBanner(cx, G, W, H);
 
   // ====== WEATHER OVERLAY ======
-  drawWeather(cx, G, W, H);
+  drawWeather(cx, G);
 
   // ====== NUCLEAR WINTER OVERLAY ======
   if (G.nuclearWinter) {
@@ -821,7 +821,7 @@ export function drawVictory(cx, G, W, H) {
 }
 
 // ====== DRAW: WEATHER ======
-function drawWeather(cx, G, W, H) {
+function drawWeather(cx, G) {
   for (const p of G.weatherParticles) {
     cx.save();
     const a = Math.min(1, p.life / 1.5);
