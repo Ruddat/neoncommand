@@ -17,7 +17,7 @@ export const MAP_POS = {
 };
 
 export const BLDS = {
-  factory: { label: 'Fabrik', key: '1', cost: 60, color: '#fbbf24', symbol: '$', desc: '+15$/s' },
+  factory: { label: 'Fabrik', key: '1', cost: 60, color: '#fbbf24', symbol: '$', desc: '+6$/s' },
   milbase: { label: 'Milit\u00e4rbasis', key: '2', cost: 80, color: '#ef4444', symbol: 'M', desc: '+3 Mil/St\u00e4rke' },
   lab: { label: 'Forschungslab', key: '3', cost: 70, color: '#3b82f6', symbol: 'T', desc: '+2 Tech/s' },
   defense: { label: 'Abwehrsystem', key: '4', cost: 100, color: '#22c55e', symbol: 'D', desc: '+5 Verteidigung' },

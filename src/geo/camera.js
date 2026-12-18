@@ -4,6 +4,8 @@
 import { MAP_POS, NATIONS } from './data.js';
 import { scheduleEvent, burst } from './helpers.js';
 import { spawnShockwave } from './effects.js';
+import { ENDINGS } from './goals.js';
+import { playBassDrop } from './audio.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -127,6 +129,7 @@ export function nukeImpact(G, x, y, W, H) {
   const live = () => G.cine.active && G.cine.id === id;
   G.cine.desatTarget = 0;
   G.cine.whiteout = 1;
+  playBassDrop();
   G.tint = { color: '255,106,0', life: 6, max: 6 };
   addCrater(G, x, y);
   // Pressure wave across the whole map; nations light up as it passes
@@ -156,7 +159,8 @@ export function nukeImpact(G, x, y, W, H) {
 export function victoryTour(G, W, H) {
   const keys = [G.nation, ...G.allies];
   G.endReveal = false;
-  cineStart(G, '\u{1F30D} DIE WELT IST VEREINT', '#00ff9d');
+  const e = ENDINGS[G.ending] || ENDINGS.alliance;
+  cineStart(G, `${e.won ? '\u{1F30D}' : '\u{1F3C1}'} ${e.title} \u2013 ${e.sub}`, e.color);
   const shots = keys.map(k => ({ at: { x: MAP_POS[k].x * W, y: MAP_POS[k].y * H }, zoom: 1.9, move: 0.9, hold: 0.55 }));
   shots.push({ at: null, zoom: 1, move: 1.2, hold: 0 });
   camSequence(G, shots, () => { cineEnd(G); G.endReveal = true; });

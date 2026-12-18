@@ -1,5 +1,10 @@
 // ====== MAIN GAME MODULE (Entry Point for Geopolitik) ======
-import { NATIONS, BLDS, MAP_POS, ALLY_MAP, WIN_ROUNDS, WIN_ALLIES } from './data.js';
+import { NATIONS, BLDS, MAP_POS, ALLY_MAP } from './data.js';
+import { doDiplomacy, decayDiplomacy, driftHostility, diplomacyCost } from './diplomacy.js';
+import { checkResearch, hasPerk, chooseDecision, setupDecisionEvents, hideDecision } from './research.js';
+import { ultimatum, aidRequest, armsDeal } from './events.js';
+import { checkEnding, ENDINGS, endingLog, trackMilitary } from './goals.js';
+import { startTutorial, updateTutorial, setupTutorialEvents } from './tutorial.js';
 import { createState, selectNation } from './state.js';
 import { burst, floatText, addLog, processScheduledEvents, sumLevels } from './helpers.js';
 import { spawnShockwave, spawnEMP, showBanner, calcDefcon, updateDefconDisplay, drawScreenCrack, drawScanlines, drawBanner } from './effects.js';
@@ -10,7 +15,7 @@ import { updateAI, removeAIBuilding } from './ai.js';
 import { drawTitleScreen, drawCountrySelect, drawWorldMap, drawGameOver, drawVictory, menuNationAt } from './renderer.js';
 import { launchAttack, counterAttack, aiVsAiAttack, setDimensions } from './combat.js';
 import { drawHUD, drawIntel, drawBuildBar, setupBuildBarEvents, showNukeConfirm, hideNukeConfirm, setupNukeConfirmEvents } from './ui.js';
-import { growMil } from './balance.js';
+import { growMil, buildCost, BAL } from './balance.js';
 import { arcadeHello, arcadeStart, arcadeFinish, onArcadeMessage } from './arcade.js';
 import { initAudio, playBuild, playAlert, playNukeArm, playBoom, playSiren, playSpy, playVictory as playVictorySound, startMusic, stopMusic, updateMusic, pauseMusic } from './audio.js';
 
@@ -44,7 +49,7 @@ addEventListener('resize', resize);
 // ====== PLAYER BUILDING ======
 function canBuild(type, mx, my) {
   const spec = BLDS[type];
-  if (!spec || G.money < spec.cost) return false;
+  if (!spec || G.money < buildCost(G, type, spec.cost)) return false;
   const cp = MAP_POS[G.nation];
   if (Math.hypot(mx - cp.x * W, my - cp.y * H) > 180) return false;
   for (const b of G.buildings) { if (Math.hypot(b.x - mx, b.y - my) < 25) return false; }
@@ -53,16 +58,17 @@ function canBuild(type, mx, my) {
 
 function build(type, mx, my) {
   if (!canBuild(type, mx, my)) {
-    if (G.money < (BLDS[type]?.cost || 0)) addLog(G, 'Nicht genug Geld!', 'r');
+    if (G.money < buildCost(G, type, BLDS[type]?.cost || 0)) addLog(G, 'Nicht genug Geld!', 'r');
     else addLog(G, 'Zu weit weg! Baue n\u00e4her am Kern.', 'r');
     playAlert(); return;
   }
   const spec = BLDS[type];
-  G.money -= spec.cost;
+  const cost = buildCost(G, type, spec.cost);
+  G.money -= cost;
   G.buildings.push({ type, x: mx, y: my, level: 1, hp: 100, maxHp: 100, builtAt: Date.now() });
   burst(G, mx, my, spec.color, 20, 1.2);
   floatText(G, mx, my - 30, `${spec.label}!`, spec.color);
-  addLog(G, `\u{1F3D7}\uFE0F ${spec.label} gebaut! (-${spec.cost}$)`, 'g');
+  addLog(G, `\u{1F3D7}\uFE0F ${spec.label} gebaut! (-${cost}$)`, 'g');
   playBuild();
   if (type === 'milbase') G.mil += 3;
   if (type === 'defense') G.defense += 5;
@@ -80,7 +86,7 @@ function upgradePlayerBuilding(mx, my) {
   if (closest < 0) { addLog(G, 'Kein Geb\u00e4ude in der N\u00e4he zum Upgraden!', 'y'); playAlert(); return; }
   const b = G.buildings[closest];
   const spec = BLDS[b.type];
-  const cost = Math.floor(spec.cost * b.level * 0.8);
+  const cost = Math.floor(buildCost(G, b.type, spec.cost) * b.level * 1.2); // rises with the economy too
   if (G.money < cost) { addLog(G, `Nicht genug Geld! (${cost}$ n\u00f6tig)`, 'r'); playAlert(); return; }
   G.money -= cost;
   b.level++; b.hp = 100 * b.level; b.maxHp = 100 * b.level;
@@ -97,7 +103,7 @@ function executeSpyMission(G, targetKey) {
   if (G.spies <= 0 || G.spyCooldown > 0) return;
   const n = NATIONS[targetKey];
   const ai = G.ai[targetKey];
-  G.spyCooldown = 8; // 8 second cooldown
+  G.spyCooldown = hasPerk(G, 'agents') ? 5 : 8;
   const spyPower = G.spies;
   const roll = Math.random();
   const pos = MAP_POS[targetKey];
@@ -130,7 +136,7 @@ function executeSpyMission(G, targetKey) {
       intel.push(Object.entries(types).map(([t, c]) => `${BLDS[t].label}\u00d7${c}`).join(', '));
     }
     // Capped so spying can't replace diplomacy: 8 / 10 / 12 ... max 16
-    const intelBonus = Math.min(16, 6 + 2 * spyPower);
+    const intelBonus = Math.min(16, 6 + 2 * spyPower) + (hasPerk(G, 'agents') ? 6 : 0);
     G.hostility[targetKey] = Math.max(0, G.hostility[targetKey] - intelBonus);
     addLog(G, `\u{1F575}\uFE0F Intel: ${n.flag} — ${intel.join(' | ')}`, 'c');
     addLog(G, `\u{1F575}\uFE0F Beziehungen zu ${n.flag} verbessert durch verdeckte Diplomatie! (-${intelBonus})`, 'g');
@@ -161,19 +167,21 @@ function executeSpyMission(G, targetKey) {
 // ====== GAME LOGIC ======
 function updateGame(dt) {
   if (G.mode !== 'playing') return;
-  if (G.nukeConfirm || G.paused) return; // world holds its breath (dialog or pause)
+  if (G.nukeConfirm || G.paused || G.decision) return; // world holds its breath (dialog or pause)
 
   // Slow motion
   if (G.slowMo > 0) { G.slowMo -= dt; dt *= G.slowMoFactor; if (G.slowMo <= 0) G.slowMoFactor = 1; }
 
   G.turnTimer += dt;
+  G.clock += dt;
   if (G.attackCooldown > 0) G.attackCooldown -= dt;
   if (G.nukeCooldown > 0) G.nukeCooldown -= dt;
 
   // Player income (Nuclear Winter penalty)
   const bl = G.buildings;
   const winterPenalty = G.nuclearWinter ? 0.7 : 1; // -30% income
-  G.income = (10 + NATIONS[G.nation].eco * 2 + sumLevels(bl, 'factory', 15)) * winterPenalty;
+  const factoryBoost = hasPerk(G, 'industry') ? 1.25 : 1, bankBoost = hasPerk(G, 'worldbank') ? 1.1 : 1;
+  G.income = (10 + NATIONS[G.nation].eco * 2 + sumLevels(bl, 'factory', BAL.factoryIncome) * factoryBoost) * winterPenalty * bankBoost;
   G.money += G.income * dt;
   G.tech += sumLevels(bl, 'lab', 2) * dt;
   G.mil = growMil(G.mil, bl, dt);
@@ -191,16 +199,11 @@ function updateGame(dt) {
   // AI updates
   for (const k of G.enemyNations) updateAI(k, G, dt, W, H);
 
-  // Hostility dynamics (Nuclear Winter increases all)
-  const winterHostility = G.nuclearWinter ? 1 : 0;
+  // Hostility drifts toward a baseline per nation (see diplomacy.js)
+  driftHostility(G, dt);
   // Alliance fatigue: more allies = more jealousy between them
   const allyCount = G.allies.length;
   const allyFatigue = allyCount >= 3 ? 1.5 : allyCount >= 2 ? 0.8 : 0; // extra hostility/s per ally when many allies
-  for (const k of G.enemyNations) {
-    const isAlly = G.allies.includes(k);
-    const baseInc = (isAlly ? 0.1 : 0.8) + winterHostility;
-    G.hostility[k] = Math.min(100, G.hostility[k] + baseInc * dt);
-  }
   // Alliance fatigue: allies get jealous when you have many
   G.allies.forEach(a => {
     const fatigueDrift = allyFatigue * dt;
@@ -315,26 +318,37 @@ function updateGame(dt) {
     showBanner(G, '\u{1F480} NATION GEFALLEN!', '#ff345d', 5);
   }
 
-  // WIN condition: survive WIN_ROUNDS rounds with WIN_ALLIES+ allies (including yourself)
-  if (!G.won && G.turn >= WIN_ROUNDS && G.allies.length >= WIN_ALLIES) {
-    G.won = true;
+  // Endings: four ways to win, and round 50 ends every game (see goals.js)
+  const endKey = G.mode === 'playing' ? checkEnding(G) : null;
+  if (endKey) {
+    const e = ENDINGS[endKey];
+    G.ending = endKey; G.won = e.won;
     G.mode = 'victory';
+    hideDecision(); G.decision = null;
     arcadeFinish(G);
     victoryTour(G, W, H);
-    news(G, `${NATIONS[G.nation].flag} ${NATIONS[G.nation].name} vereint die Welt!`);
-    addLog(G, `\u{1F389} WELTHERRSCHAFT! ${G.allies.length + 1}/5 Nationen verb\u00fcndet!`, 'g');
-    showBanner(G, '\u{1F389} SIEG! WELTHERRSCHAFT!', '#00ff9d', 5);
+    news(G, `${NATIONS[G.nation].flag} ${NATIONS[G.nation].name}: ${e.sub}`, !e.won);
+    addLog(G, endingLog(G, endKey), e.won ? 'g' : 'c');
+    showBanner(G, `${e.won ? '\u{1F389}' : '\u{1F3C1}'} ${e.title}`, e.color, 5);
     playVictorySound();
+    return;
   }
+
+  // Research milestones open a choice
+  checkResearch(G);
 }
 
 function processTurn() {
   addLog(G, `\u2500\u2500 Runde ${G.turn} \u2500\u2500`, 'c');
+  decayDiplomacy(G);
+  trackMilitary(G);
+  const canDecide = !G.decision && !G.cine.active && !G.nukeConfirm;
+  const trade = hasPerk(G, 'worldbank') ? 2 : 1;
 
   // Diplomatic events
   if (G.allies.length > 0 && Math.random() < 0.2) {
     const ally = G.allies[Math.floor(Math.random() * G.allies.length)];
-    const b = Math.floor(50 + G.tech * 2); G.money += b;
+    const b = Math.floor((50 + Math.min(G.tech, BAL.tradeTechCap) * 0.5) * trade); G.money += b;
     addLog(G, `${NATIONS[ally].flag} Handel: +${b}$`, 'g');
   }
 
@@ -388,7 +402,7 @@ function processTurn() {
     // NEW: Ally trade boost event
     if (G.allies.length > 0) {
       const a = G.allies[Math.floor(Math.random() * G.allies.length)];
-      const bonus = Math.floor(30 + G.tech);
+      const bonus = Math.floor((30 + Math.min(G.tech, BAL.tradeTechCap) * 0.4) * trade);
       G.money += bonus;
       addLog(G, `\u{1F4B0} ${NATIONS[a].flag} Handelsabkommen! +${bonus}$`, 'g');
     }
@@ -416,22 +430,8 @@ function processTurn() {
       addLog(G, `\u{1F4E2} ${NATIONS[a].flag} ist unzufrieden mit Handelsbedingungen! (+5)`, 'y');
     }
   } else if (eventRoll < 0.47) {
-    // ULTIMATUM: A non-ally demands money or gets angry (balance of power)
-    const nonAllies = G.enemyNations.filter(k => !G.allies.includes(k));
-    if (nonAllies.length > 0) {
-      const t = nonAllies[Math.floor(Math.random() * nonAllies.length)];
-      const demand = Math.floor(50 + G.turn * 3 + Math.random() * 30);
-      // Player must pay or face consequences
-      if (G.money >= demand) {
-        G.money -= demand;
-        G.hostility[t] = Math.max(0, G.hostility[t] - 12);
-        addLog(G, `\u{1F4CB} ${NATIONS[t].flag} Ultimatum! ${demand}$ gezahlt (-12)`, 'y');
-      } else {
-        G.hostility[t] = Math.min(100, G.hostility[t] + 20);
-        addLog(G, `\u{1F4CB} ${NATIONS[t].flag} Ultimatum ignoriert! (+20 Feindseligkeit)`, 'r');
-        showBanner(G, `\u26A0\uFE0F ULTIMATUM! ${NATIONS[t].flag} fordert ${demand}$!`, '#ff345d', 2.5);
-      }
-    }
+    // ULTIMATUM: you decide (pay, refuse, threaten)
+    if (canDecide) ultimatum(G);
   } else if (eventRoll < 0.52) {
     // COUP RISK: Random ally with high hostility gets a coup event
     if (G.allies.length > 0) {
@@ -444,6 +444,9 @@ function processTurn() {
       }
     }
   }
+
+  // More events with a choice
+  if (canDecide && !G.decision && G.turn >= 3 && Math.random() < 0.1) (Math.random() < 0.5 ? aidRequest : armsDeal)(G);
 
   // AI attacks on player
   for (const k of G.enemyNations) {
@@ -576,6 +579,8 @@ function cancelNuke() {
 }
 
 setupNukeConfirmEvents(confirmNuke, cancelNuke);
+setupDecisionEvents(() => G);
+setupTutorialEvents(() => G);
 
 // ====== SPIELHALLE (only when embedded) ======
 onArcadeMessage(d => {
@@ -587,9 +592,18 @@ onArcadeMessage(d => {
 });
 arcadeHello();
 
+function restartGame() {
+  hideNukeConfirm();
+  hideDecision();
+  arcadeFinish(G); // a running game counts with what was reached so far
+  const music = G.musicPlaying; // music keeps playing across a restart
+  G = createState();
+  G.musicPlaying = music;
+}
+
 // ====== PAUSE (P / Esc, click to resume, auto when the tab is hidden) ======
 function setPaused(p, reason = '') {
-  if (G.mode !== 'playing' || G.nukeConfirm || G.paused === p) return;
+  if (G.mode !== 'playing' || G.nukeConfirm || G.decision || G.paused === p) return;
   G.paused = p;
   if (p) { pauseMusic(); addLog(G, `\u23F8\uFE0F Pause${reason}`, 'c'); }
   else addLog(G, '\u25B6\uFE0F Weiter geht\u2019s!', 'c');
@@ -618,6 +632,7 @@ cv.addEventListener('click', e => {
   initAudio();
   const [wx, wy] = screenToWorld(G, e.clientX, e.clientY, W, H);
   if (revealEnd()) return;
+  if ((G.mode === 'gameover' || G.mode === 'victory') && G.endReveal) { restartGame(); return; }
   // Title screen: any click transitions to menu
   if (G.mode === 'title') {
     G.mode = 'menu';
@@ -627,6 +642,7 @@ cv.addEventListener('click', e => {
     const k = menuNationAt(W, H, wx, wy);
     if (k) {
       selectNation(G, k);
+      startTutorial(G);
       arcadeStart(G);
       addLog(G, `${NATIONS[k].flag} ${NATIONS[k].name} gew\u00e4hlt!`, 'g');
       addLog(G, `Milit\u00e4r: ${NATIONS[k].mil} | Wirtschaft: ${NATIONS[k].eco} | Tech: ${NATIONS[k].tech}`, 'c');
@@ -638,7 +654,7 @@ cv.addEventListener('click', e => {
     return;
   }
   if (G.mode === 'playing') {
-    if (G.nukeConfirm) return;
+    if (G.nukeConfirm || G.decision) return;
     if (G.paused) { setPaused(false); return; }
     if (skipCinematic(G)) return;
     // Nuclear target mode
@@ -664,50 +680,8 @@ cv.addEventListener('click', e => {
         const pos = MAP_POS[k]; const px = pos.x * W, py = pos.y * H;
         if (Math.hypot(wx - px, wy - py) < 40) {
           G.diplomacyMode = false;
-          if (k === G.nation) return;
-          // Diplomacy cooldown check
-          if (G.diplomacyCooldown > 0) {
-            addLog(G, `Diplomatie-Abklingzeit! (${Math.ceil(G.diplomacyCooldown)}s)`, 'y');
-            playAlert(); return;
-          }
-          // Escalating cost: 20, 34, 52, 74, 100, ...
-          const diploCount = G.diplomacyCount[k] || 0;
-          const diploCost = Math.floor(20 + diploCount * 12 + diploCount * diploCount * 2);
-          if (G.money < diploCost) {
-            addLog(G, `Nicht genug Geld! (${diploCost}$ f\u00fcr ${NATIONS[k].flag})`, 'r');
-            playAlert(); return;
-          }
-          G.money -= diploCost;
-          G.diplomacyCooldown = 8; // 8 second cooldown between diplomacy actions
-          G.diplomacyCount[k] = diploCount + 1;
-          // Diminishing returns: less effective each time
-          const reduction = G.allies.includes(k)
-            ? Math.max(2, Math.floor(8 / (1 + diploCount * 0.5)))
-            : Math.max(2, Math.floor(18 / (1 + diploCount * 0.4)));
-          G.hostility[k] = Math.max(0, G.hostility[k] - reduction);
-          spawnShockwave(G, px, py, '#00ff9d', 80);
-          // Suspicion: too much diplomacy makes them wary
-          if (diploCount >= 3) {
-            const suspicion = Math.floor(diploCount * 2);
-            G.hostility[k] = Math.min(100, G.hostility[k] + suspicion);
-            addLog(G, `\u{1F575}\uFE0F ${NATIONS[k].flag} wird misstrauisch! (+${suspicion})`, 'y');
-          }
-          // Repeated diplomacy warning
-          if (diploCount >= 2 && diploCount < 5) {
-            addLog(G, `\u26A0\uFE0F ${NATIONS[k].flag} wird resistent gegen Diplomatie...`, 'y');
-          }
-          if (G.allies.includes(k)) {
-            addLog(G, `\u{1F91D} ${NATIONS[k].flag} B\u00fcndnis gest\u00e4rkt! (-${reduction} / ${diploCost}$)`, 'g');
-          } else {
-            addLog(G, `\u{1F91D} ${NATIONS[k].flag} Beziehungen verbessert! (-${reduction} / ${diploCost}$)`, 'g');
-            if (G.hostility[k] < 8 && !G.allies.includes(k)) {
-              G.allies.push(k);
-              addLog(G, `\u{1F91D} ${NATIONS[k].flag} ${NATIONS[k].name} ist jetzt VERB\u00dcNDET!`, 'g');
-              showBanner(G, `\u{1F91D} FRIEDEN! ${NATIONS[k].flag} verb\u00fcndet!`, '#00ff9d', 3);
-              G.flash = 0.3; G.flashColor = '#00ff9d';
-            }
-          }
-          playBuild(); return;
+          if (doDiplomacy(G, k, W, H)) G.diplomacyUsed++;
+          return;
         }
       }
       addLog(G, 'Klicke auf eine Nation! (D=Abbruch)', 'y'); return;
@@ -761,6 +735,12 @@ addEventListener('keydown', e => {
     G.mode = 'menu';
     return;
   }
+  // Decision open: keys 1-3 choose, everything else waits
+  if (G.decision) {
+    const i = ['1', '2', '3'].indexOf(e.key);
+    if (i >= 0) chooseDecision(G, i);
+    return;
+  }
   // Confirmation dialog open: only Enter / Escape count
   if (G.nukeConfirm) {
     if (e.key === 'Enter') confirmNuke();
@@ -775,10 +755,7 @@ addEventListener('keydown', e => {
       addLog(G, '\u26A0\uFE0F Neustart? Nochmal R dr\u00fccken!', 'y'); playAlert();
       return;
     }
-    stopMusic(G);
-    hideNukeConfirm();
-    arcadeFinish(G); // a running game counts with what was reached so far
-    G = createState();
+    restartGame();
     return;
   }
   if (e.key === 'Escape' && revealEnd()) return;
@@ -792,6 +769,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (G.paused) return; // other keys wait until the game runs again
+  if (e.key === 't' || e.key === 'T') { startTutorial(G, true); return; }
   if (e.key === '1') G.selected = 'factory';
   if (e.key === '2') G.selected = 'milbase';
   if (e.key === '3') G.selected = 'lab';
@@ -802,10 +780,7 @@ addEventListener('keydown', e => {
     if (G.diplomacyMode) { G.diplomacyMode = false; addLog(G, 'Diplomatie abgebrochen', 'c'); return; }
     G.diplomacyMode = true; G.attackMode = false; G.spyMode = false; G.nukeMode = false;
     // Show current costs per nation
-    const costHints = G.enemyNations.map(k => {
-      const c = G.diplomacyCount[k] || 0;
-      return `${NATIONS[k].flag}${Math.floor(20 + c * 12 + c * c * 2)}$`;
-    }).join(' ');
+    const costHints = G.enemyNations.map(k => `${NATIONS[k].flag}${diplomacyCost(G, k)}$`).join(' ');
     addLog(G, `\u{1F91D} Klicke auf eine Nation f\u00fcr Diplomatie! [${costHints}]`, 'g'); playAlert();
     return;
   }
@@ -901,14 +876,51 @@ addEventListener('keydown', () => { initAudio(); startMusic(G); }, { once: true 
 // ====== GAME LOOP ======
 // Debug access for testing in the browser console: only with ?debug in the URL
 if (new URLSearchParams(location.search).has('debug')) {
-  window.__neon = { get G() { return G; }, get W() { return W; }, get H() { return H; }, counterAttack: (k, n) => counterAttack(G, k, n), launchAttack: k => launchAttack(G, k) };
+  window.__neon = {
+    get G() { return G; }, get W() { return W; }, get H() { return H; },
+    counterAttack: (k, n) => counterAttack(G, k, n), launchAttack: k => launchAttack(G, k),
+    step: (dt, n = 1) => { for (let i = 0; i < n && G.mode === 'playing'; i++) updateGame(dt); },
+    canBuild: (t, x, y) => canBuild(t, x, y), build: (t, x, y) => canBuild(t, x, y) && (build(t, x, y), true),
+    upgrade: (x, y) => upgradePlayerBuilding(x, y), diplomacy: k => doDiplomacy(G, k, W, H),
+    spy: k => executeSpyMission(G, k), choose: i => chooseDecision(G, i),
+  };
 }
+
+// DOM overlays that follow the state (tutorial box, touch buttons)
+function syncOverlays() {
+  const tu = document.getElementById('tutorial');
+  if (tu) tu.hidden = !(G.tutorial && G.mode === 'playing');
+  const tb = document.getElementById('touchbar');
+  if (tb) {
+    tb.hidden = G.mode !== 'playing';
+    const p = tb.querySelector('[data-t=pause]'); if (p) p.textContent = G.paused ? '\u25B6' : '\u23F8';
+    const m = tb.querySelector('[data-t=music]'); if (m) m.textContent = G.musicPlaying ? '\u266B' : '\u{1F507}';
+  }
+}
+
+// Touch buttons: pause, music, restart (two taps)
+document.getElementById('touchbar')?.addEventListener('click', e => {
+  const b = e.target.closest('button[data-t]');
+  if (!b) return;
+  initAudio();
+  const t = b.dataset.t;
+  if (t === 'pause') setPaused(!G.paused);
+  else if (t === 'music') { if (G.musicPlaying) stopMusic(G); else startMusic(G); }
+  else if (t === 'restart') {
+    const now = Date.now();
+    if (!(G.restartArmedAt && now - G.restartArmedAt < 2500)) { G.restartArmedAt = now; addLog(G, '\u26A0\uFE0F Neustart? Nochmal tippen!', 'y'); playAlert(); return; }
+    restartGame();
+  }
+  else if (t === 'help') startTutorial(G, true);
+});
 
 function loop(t = 0) {
   const dt = Math.min(0.033, (t - G.lastT) / 1000 || 0);
   G.lastT = t;
   updateGame(dt);
   if (!G.paused && !G.nukeConfirm) { updateCamera(G, dt, W, H); updateEndSequences(G, dt); }
+  if (G.mode === 'playing' && !G.paused && !G.decision) updateTutorial(G, dt);
+  syncOverlays();
   updateNews(G, dt);
   document.body.classList.toggle('cine', G.cine.active);
   draw();

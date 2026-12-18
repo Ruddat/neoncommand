@@ -5,14 +5,18 @@
 // und bekommt {type:'hello', logged} bzw. {type:'result', message, …} zurück.
 // Ohne Einbettung wird nichts gesendet; die Punkte erscheinen trotzdem auf dem Endbildschirm.
 
+import { GOALS } from './goals.js';
+
 export const EMBEDDED = window.parent !== window;
 
 // Punkte: 1.000 je überlebter Runde, 2.000 je Verbündetem am Ende,
-// +10.000 für den Sieg, −3.000 je eigenem Atomschlag. Nie unter 0.
+// +10.000 für einen Sieg, −3.000 je eigenem Atomschlag. Nie unter 0.
+// Ein Sieg zählt die Runden bis zum Spielende (Runde 50) mit: früher gewinnen kostet keine Punkte.
 export const SCORE = { perTurn: 1000, perAlly: 2000, victory: 10000, perOwnNuke: -3000 };
 
 export function computeScore(G) {
-  const s = G.turn * SCORE.perTurn
+  const turns = G.won ? Math.max(G.turn, GOALS.maxTurns) : G.turn;
+  const s = turns * SCORE.perTurn
     + G.allies.length * SCORE.perAlly
     + (G.won ? SCORE.victory : 0)
     + (G.playerNukes || 0) * SCORE.perOwnNuke;

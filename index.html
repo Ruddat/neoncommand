@@ -172,6 +172,59 @@
     /* Cinematic camera: panels step back */
     .build-bar,.log,.intel{transition:opacity .4s}
     body.cine .build-bar,body.cine .log,body.cine .intel{opacity:.12}
+    /* Decisions (events, research) */
+    .decision{--dc:#00d9ff;position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.55);z-index:30;padding:12px}
+    .decision[hidden]{display:none}
+    .dc-box{width:min(520px,100%);padding:20px 20px 18px;text-align:center;border-radius:14px;
+      background:linear-gradient(180deg,rgba(10,14,30,.97),rgba(4,7,20,.97));border:1px solid var(--dc);
+      box-shadow:0 0 40px color-mix(in srgb,var(--dc) 35%,transparent)}
+    .decision .dc-box{border-color:var(--dc)}
+    .dc-icon{font-size:40px;line-height:1}
+    .dc-title{font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(14px,2.4vw,18px);color:var(--dc);margin-top:8px;letter-spacing:1px}
+    .dc-text{color:#ccc;font-size:13px;margin:8px 0 14px;line-height:1.5}
+    .dc-options{display:grid;gap:8px}
+    .dc-options button{display:grid;gap:2px;text-align:left;padding:10px 14px;border-radius:10px;cursor:pointer;color:#fff;
+      background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.14);font:inherit;transition:all .15s}
+    .dc-options button:hover:not(:disabled){border-color:var(--dc);background:color-mix(in srgb,var(--dc) 14%,transparent);transform:translateY(-1px)}
+    .dc-options button:disabled{opacity:.35;cursor:not-allowed}
+    .dc-options b{font-size:14px}
+    .dc-options small{color:#9aa;font-size:12px}
+    .dc-key{display:inline-block;min-width:18px;padding:0 5px;margin-right:6px;border-radius:4px;background:var(--dc);color:#04121c;font-family:'Orbitron',sans-serif;font-size:11px;text-align:center}
+    /* Tutorial */
+    .tutorial{position:fixed;top:86px;left:50%;transform:translateX(-50%);width:min(460px,calc(100vw - 20px));z-index:12;
+      padding:10px 14px;border-radius:12px;background:rgba(4,7,20,.94);border:1px solid rgba(0,217,255,.45);
+      box-shadow:0 0 24px rgba(0,217,255,.18);color:#dfefff;font-size:13px;line-height:1.5;pointer-events:auto}
+    .tutorial[hidden]{display:none}
+    .tutorial b{color:#00d9ff}
+    .tu-foot{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:8px;font-size:11px;color:#678}
+    .tu-foot span{margin-right:auto}
+    .tu-foot button{padding:4px 10px;border-radius:6px;border:1px solid rgba(0,217,255,.4);background:transparent;color:#bfe;cursor:pointer;font:inherit}
+    .tu-foot button:hover{background:rgba(0,217,255,.12)}
+    /* HUD: goals */
+    .goals{margin-top:5px;padding:5px 6px;border-radius:6px;background:rgba(0,255,157,.04);border:1px solid rgba(0,255,157,.12);font-size:9.5px;color:#9ab;line-height:1.55}
+    .goals b{color:#fff}
+    .goals-h{font-family:'Orbitron',sans-serif;font-size:8.5px;color:#00ff9d;letter-spacing:1px;margin-bottom:1px}
+    /* Touch buttons: pause, music, help, restart */
+    .touchbar{position:fixed;top:47px;left:calc(50% + 64px);display:flex;gap:6px;z-index:11;pointer-events:auto}
+    .touchbar[hidden]{display:none}
+    .touchbar button{width:30px;height:30px;border-radius:9px;border:1px solid rgba(0,217,255,.35);background:rgba(4,7,20,.85);color:#bfefff;font-size:16px;cursor:pointer;display:grid;place-items:center}
+    .touchbar button:hover{background:rgba(0,217,255,.14)}
+    #gc{touch-action:manipulation}
+    /* Phones and narrow windows */
+    @media (max-width:760px){
+      .hud,.intel{transform:scale(.78);transform-origin:top left}
+      .intel{transform-origin:top right}
+      .touchbar{top:auto;bottom:calc(var(--bar-h,64px) + 38px);left:auto;right:8px;transform:none;flex-direction:column}
+      .tutorial{top:auto;bottom:calc(var(--bar-h,64px) + 40px)}
+      .log{display:none}
+    }
+    /* Phones in portrait: DEFCON small at the bottom right of the HUD, no intel panel */
+    @media (max-width:560px){
+      .intel{display:none}
+      .defcon{top:auto;bottom:calc(var(--bar-h,64px) + 38px);left:10px;transform:none;font-size:10px;letter-spacing:1px;padding:4px 10px}
+      .fs-btn{top:10px;left:auto;right:10px;transform:none}
+      .hud{transform:scale(.72)}
+    }
     /* News ticker */
     .ticker{position:fixed;left:0;right:0;bottom:0;height:22px;overflow:hidden;white-space:nowrap;pointer-events:none;
       background:linear-gradient(90deg,rgba(40,0,10,.92),rgba(4,7,20,.92) 18%);border-top:1px solid rgba(255,52,93,.45);
@@ -192,9 +245,17 @@
   <div id="log" class="log"></div>
   <div id="buildbar" class="build-bar"></div>
   <div id="ticker" class="ticker" hidden><div class="ticker-track"></div></div>
+  <div id="tutorial" class="tutorial" hidden></div>
+  <div id="touchbar" class="touchbar" hidden>
+    <button type="button" data-t="pause" title="Pause (P)">&#x23F8;</button>
+    <button type="button" data-t="music" title="Musik (M)">&#x266B;</button>
+    <button type="button" data-t="help" title="Tutorial (T)">?</button>
+    <button type="button" data-t="restart" title="Neustart (R, zweimal)">&#x21BB;</button>
+  </div>
   <button id="fsbtn" class="fs-btn" type="button" title="Vollbild an/aus (F)" hidden>&#x26F6; Vollbild [F]</button>
 </div>
 <div id="nukeconfirm" class="nuke-confirm" hidden></div>
+<div id="decision" class="decision" hidden></div>
 
 <script type="module" src="/src/geo/game.js"></script>
 </body>

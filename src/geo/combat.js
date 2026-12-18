@@ -9,6 +9,7 @@ import { attackStrength, playerDefensePower, attackMoneyLoss } from './balance.j
 import { nukeCinematic, nukeImpact, camSequence, camBusy } from './camera.js';
 import { addRuin, launchInterceptors } from './fx.js';
 import { news } from './news.js';
+import { hasPerk } from './research.js';
 
 // ====== NUKE COUNTER ======
 // One nuclear strike counts once, no matter how many missiles it has.
@@ -146,6 +147,7 @@ function resolveAttack(G, fromKey, strength) {
 // ====== PLAYER ATTACK (K = conventional, N = nuclear) ======
 export const NUKE_COOLDOWN = 30;      // seconds between nuclear strikes
 export const NUKE_MAX_DESTROYED = 3;  // buildings destroyed by one nuclear strike
+export const nukeMaxDestroyed = G => NUKE_MAX_DESTROYED + (hasPerk(G, 'precision') ? 2 : 0);
 export const NUKE_WORLD_OUTRAGE = 12; // hostility of every other nation
 export const NUKE_TARGET_HOSTILITY = 40;
 
@@ -182,7 +184,7 @@ export function counterAttack(G, targetKey, nuclear = false) {
     showBanner(G, `\u{1F680} ${pN.flag} \u2192 ${n.flag} ${n.name}!`, col, 2);
   }
   spawnSmoke(G, fx, fy, col);
-  G.attackCooldown = 5;
+  G.attackCooldown = hasPerk(G, 'precision') ? 3 : 5;
 
   const timeToTarget = Math.hypot(tx - fx, ty - fy) / speed;
 
@@ -255,7 +257,7 @@ export function counterAttack(G, targetKey, nuclear = false) {
 function resolveNuclearStrike(G, targetKey) {
   const n = NATIONS[targetKey]; const ai = G.ai[targetKey];
   let destroyed = 0;
-  while (ai && ai.buildings.length > 0 && destroyed < NUKE_MAX_DESTROYED) {
+  while (ai && ai.buildings.length > 0 && destroyed < nukeMaxDestroyed(G)) {
     const b = removeAIBuilding(ai, Math.floor(Math.random() * ai.buildings.length));
     burst(G, b.x, b.y, '#ff6a00', 25, 1.6);
     spawnMushroom(G, b.x, b.y, '#ff6a00', 0.8);

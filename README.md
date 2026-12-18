@@ -79,7 +79,11 @@ Das Spiel läuft unter Vite, Laragon (`neoncommand.test`) und als gebauter Ordne
 | `F` | **Vollbild** an/aus (auch per Button oben in der Mitte, auch in der Spielhalle) |
 | `P` / `Esc` | **Pause** an/aus (Klick setzt fort; `Esc` bricht zuerst einen offenen Modus ab; pausiert automatisch beim Tab-Wechsel) |
 | `Esc` / Klick | **Kamerafahrt überspringen** (Atomschlag, Sieg, Untergang) |
-| `R` | **Neustart** — Zurück zur Nationenauswahl (im laufenden Spiel 2× drücken) |
+| `R` | **Neustart** — Zurück zur Nationenauswahl (im laufenden Spiel 2× drücken; auf dem Endbildschirm reicht ein Klick) |
+| `1` `2` `3` | Antwort in einem **Entscheidungsdialog** (Ereignis oder Forschung) |
+| `T` | **Tutorial** erneut anzeigen |
+
+**Touch / Handy:** Alles geht per Tippen. Neben dem Vollbild-Knopf gibt es Knöpfe für Pause, Musik, Tutorial und Neustart (zweimal tippen). Im Hochformat werden HUD und Panels kompakter, am besten spielt es sich quer.
 
 ### Maussteuerung
 
@@ -95,11 +99,13 @@ Am unteren Bildschirmrand gibt es zusätzlich klickbare Buttons für alle Gebäu
 
 ## 🏗️ Gebäude
 
-Alle Gebäude können auf **maximal Level 3** aufgerüstet werden. Upgrade-Kosten: `Baukosten × aktuelles Level × 0.8`.
+Alle Gebäude können auf **maximal Level 3** aufgerüstet werden.
+
+**Steigende Kosten:** Jedes weitere Gebäude derselben Art kostet **35 % mehr** (`Grundpreis × (1 + 0,35 × Anzahl)`). Upgrade-Kosten: `aktueller Baupreis × Level × 1,2`. Die Bauleiste zeigt immer den aktuellen Preis.
 
 | Gebäude | Symbol | Farbe | Kosten | Effekt |
 |---------|--------|-------|--------|--------|
-| **Fabrik** | `$` | Gold | 60$ | +15$/s Einkommen pro Level |
+| **Fabrik** | `$` | Gold | 60$ | +6$/s Einkommen pro Level |
 | **Militärbasis** | `M` | Rot | 80$ | +0.5 Mil/s Wachstum und +8 Militär-Obergrenze pro Level, +3 Mil beim Bau |
 | **Forschungslab** | `T` | Blau | 70$ | +2 Tech/s pro Level |
 | **Abwehrsystem** | `D` | Grün | 100$ | +5 Verteidigung pro Level, +5 beim Bau |
@@ -198,12 +204,15 @@ Jede Nation hat einen Feindseligkeitswert (0–100) gegenüber dem Spieler:
 | 60+ | Feindselig | Rot |
 
 **Feindseligkeit verändert sich durch:**
-- Natürlicher Anstieg: +0.8/s (Nicht-Alliierte), +0.1/s (Alliierte)
-- Alliierten-Zerfall: -2.5/s
-- Diplomatie-Aktion (D-Taste): -18 Feindseligkeit bei Nicht-Alliierten, -8 bei Alliierten
+- **Grundwert je Charakter:** Nicht-Verbündete pendeln sich bei einem Grundwert ein – aggressiv 58, expansiv 50, defensiv 40, diplomatisch 32 (nach oben +0,6/s, nach unten −0,2/s). Sie steigt also nicht mehr endlos.
+- Verbündete: +0,1/s, Bündnis-Pflege −2,5/s
+- Diplomatie (D): −18 bei Nicht-Verbündeten, −8 bei Verbündeten, jeweils schwächer bei wiederholter Diplomatie mit demselben Land
+- **Diplomatie-Ermüdung erholt sich:** alle 2 Runden ein Schritt zurück. Misstrauen (+2 × Anzahl) gibt es nur, wenn du dasselbe Land innerhalb von 20 s erneut bearbeitest.
 - Angriffe: +15 pro Angriff
 - Spionage: Je nach Missionsergebnis (siehe unten)
-- Nuklearwinter: +1/s für alle Nationen
+- Nuklearwinter: Grundwerte +15, Verbündete +0,5/s
+
+Alle Werte stehen in `src/geo/balance.js`, die Logik in `src/geo/diplomacy.js`.
 
 ### Bündnisse
 
@@ -276,6 +285,22 @@ Jede Runde (12 Sekunden) können zufällige Ereignisse eintreten:
 | 3% | **Bündniszweifel** | Alliierter mit hoher Feindseligkeit: +5, Warnung |
 | 5% | **Handelsabkommen** | Alliierter: Bonus = 30 + Tech$ |
 | 4% | **Wettrüsten** | Zufällige KI-Nation: +5 Militär |
+| 5% | **Ultimatum** (Entscheidung) | Zahlen (−12) · Ablehnen (+20) · Drohen, braucht Silo (50 %: −15, sonst +25) |
+| 10% ab Runde 3 | **Hilfsgesuch** oder **Waffengeschäft** (Entscheidung) | Hilfe schicken: Geld gegen −20/−22 Feindseligkeit · Waffen verkaufen: Geld, Käufer −8, Rivale +14 |
+
+Bei Entscheidungen hält das Spiel an, bis du mit `1`/`2`/`3` oder per Klick wählst.
+
+### Forschung
+
+Labore bringen Tech. Bei **Tech 150, 600 und 1.800** wählst du je eine von zwei Entwicklungen (die andere verfällt):
+
+| Stufe | Wahl A | Wahl B |
+|-------|--------|--------|
+| 1 (150) | 🛡 Raketenschild: Abwehrkraft +30 % | 🏭 Industrie 4.0: Fabriken +25 % |
+| 2 (600) | 🕵 Schläferzellen: Spione 5 s, Intel stärker | 🤝 Diplomatisches Korps: Diplomatie +40 %, Abklingzeit 6 s |
+| 3 (1.800) | 🎯 Präzisionswaffen: Raketen laden in 3 s, Atomschlag +2 Gebäude | 🏦 Weltbank: Handel doppelt, +10 % Einkommen |
+
+Handel mit Verbündeten wächst mit Tech, aber nur bis Tech 300.
 
 Zusätzlich gibt es jede Runde:
 - **30% Chance** auf Intel-Bericht (enthüllt KI-Gebäude und Geld)
@@ -296,18 +321,21 @@ Drei Soundtracks, die je nach DEFCON-Level automatisch überblenden:
 | Spannung | `red-alert-at-dawn.mp3` | 3 | Aufbauende Spannung |
 | Krieg | `fallout-protocol.mp3` | 1–2 | Voller Schrecken |
 
-- **Crossfade:** 1.5s Ausblenden, 2s Einblenden beim Trackwechsel
+- **Ein Player je Track:** Beim Wechsel wird übergeblendet (ca. 1 s aus, 1,5 s ein), und ein Track macht beim Zurückwechseln dort weiter, wo er war
+- **Kein Hin-und-her-Springen:** Spannender wird es erst nach 3 s auf dem neuen DEFCON-Level, ruhiger erst nach 12 s (kurze Angriffe wechseln die Musik nicht mehr)
 - **Dynamische Lautstärke:** Lauter bei höherem DEFCON-Level
+- Musik läuft bei einem Neustart weiter
 - Mit `M`-Taste stumm schalten
 
 ### Samples
 
-Zwei Atom-Sounds kommen als Datei aus `public/audio/sfx/`. Lädt eine Datei nicht, spielt automatisch der Synth-Sound:
+Drei Atom-Sounds kommen als Datei aus `public/audio/sfx/`. Lädt eine Datei nicht, spielt automatisch der Synth-Sound:
 
 | Datei | Wann |
 |-------|------|
 | `siren.mp3` (5 s) | Atom-Alarm: eigener Atomschlag abgefeuert oder KI setzt Atomwaffen ein |
 | `nuke.mp3` (6 s) | Einschlag eines Atomschlags |
+| `bassdrop.mp3` (5,5 s) | Einschlag eines Atomschlags: der Drop aus „Massive Bass Drop“ (ab 1:13). Die Musik wird dafür kurz leiser, läuft aber weiter |
 
 ### Synthetische Soundeffekte
 
@@ -329,8 +357,20 @@ Alle anderen Soundeffekte werden in Echtzeit mit der Web Audio API erzeugt:
 
 ## 🏆 Sieg & Niederlage
 
-### Sieg
-Überlebe **30 Runden** mit **mindestens 3 Alliierten** (von 4 möglichen). Der Siegesbildschirm zeigt einen Fanfare-Sound und deine Statistiken.
+### Sieg – vier Wege, einer reicht
+
+| Weg | Bedingung |
+|-----|-----------|
+| 🤝 Bündnisse | Runde 30 und mindestens 3 Verbündete (von 4) |
+| 💰 Wirtschaftswunder | Einkommen ≥ 350 $/s, ab Runde 15 |
+| 🔬 Technologischer Durchbruch | Tech 14.000 |
+| ⚔ Militärische Überlegenheit | Ab Runde 15: alle Nicht-Verbündeten haben höchstens 1 Gebäude, 2 Runden am Stück |
+
+Der Fortschritt steht im HUD unter **SIEGWEGE**. Werte in `src/geo/goals.js`.
+
+**Spätestens in Runde 50 ist Schluss:** Dann gibt es eine Wertung ohne Sieg – *Kalter Frieden* (2+ Verbündete), *Überlebt* (allein) oder *Nukleare Dämmerung* (Nuklearwinter).
+
+**Balance per Bot-Simulation geprüft** (alle Nationen, eine Aktion alle 2 s): Bündnis-Spieler gewinnen in Runde 30, Wirtschafts-Spieler in Runde 26–30, passive Spieler per Wirtschaft in Runde 30–38, Kriegs-Spieler militärisch in Runde 27–38.
 
 ### Niederlage
 Wenn dein Geld unter **-100$** fällt, ist deine Nation gefallen. Game Over.
@@ -430,6 +470,11 @@ neoncommand/
     │   ├── camera.js       # Kamera (Zoom/Schwenk), Kinomomente, Sieg- und Untergangsfahrt
     │   ├── fx.js           # Krater, Rauchsäulen, Asche, Abfangraketen, Glitch, Kinobalken
     │   ├── news.js         # Nachrichtenticker
+    │   ├── diplomacy.js    # Diplomatie, Feindseligkeits-Grundwerte
+    │   ├── goals.js        # Siegwege, Spielende Runde 50, HUD-Fortschritt
+    │   ├── research.js     # Forschung und Entscheidungsdialog
+    │   ├── events.js       # Ereignisse mit Auswahl
+    │   ├── tutorial.js     # Tutorial (erste Partie oder Taste T)
     │   ├── balance.js      # Kampf- und Militärwerte
     │   ├── arcade.js       # Anbindung an die Web-Spielhalle
     │   ├── renderer.js     # Canvas: Titel, Auswahl, Weltkarte, Wetter

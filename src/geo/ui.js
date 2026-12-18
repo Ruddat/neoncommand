@@ -1,6 +1,10 @@
 // ====== UI SYSTEM (HUD, Intel, BuildBar) — PIMPED EDITION ======
 import { NATIONS, BLDS } from './data.js';
-import { NUKES_FOR_WINTER, NUKE_MAX_DESTROYED, NUKE_WORLD_OUTRAGE, NUKE_TARGET_HOSTILITY } from './combat.js';
+import { NUKES_FOR_WINTER, nukeMaxDestroyed, NUKE_WORLD_OUTRAGE, NUKE_TARGET_HOSTILITY } from './combat.js';
+import { goalLines } from './goals.js';
+import { RESEARCH, nextResearch } from './research.js';
+import { diplomacyCost } from './diplomacy.js';
+import { buildCost } from './balance.js';
 
 // Stat bar helper — returns HTML for a mini progress bar with gradient
 function statBar(label, value, maxVal, color, icon = '') {
@@ -13,6 +17,13 @@ function statBar(label, value, maxVal, color, icon = '') {
   </div>
   <b style="color:${color};font-size:10px;min-width:28px;text-align:right">${Math.floor(value)}</b>
 </div>`;
+}
+
+function researchLine(G) {
+  const names = G.perks.map(id => RESEARCH.flatMap(r => r.options).find(o => o.id === id)).filter(Boolean).map(o => o.icon + ' ' + o.name);
+  const next = nextResearch(G);
+  const nxt = next ? `N&auml;chste Forschung bei Tech <b>${next.tech}</b>` : 'Forschung komplett';
+  return `<div style="font-size:9px;color:#6fa8ff;margin-top:3px">&#x1F52C ${nxt}${names.length ? ' &middot; ' + names.join(', ') : ''}</div>`;
 }
 
 export function drawHUD(G) {
@@ -60,7 +71,10 @@ export function drawHUD(G) {
     <b style="color:${turnBarColor};font-family:Orbitron,sans-serif;font-size:11px">${nt}s</b>
   </div>
 
-  <div style="font-size:9px;color:#555;margin-top:2px">Geb&auml;ude: <b style="color:#aaa">${G.buildings.length}</b> &middot; KI: <b style="color:#aaa">${aiBldCount}</b> &middot; Verb&uuml;ndete: <b style="color:#00ff9d">${G.allies.length}</b>/4</div>
+  <div style="font-size:9px;color:#555;margin-top:2px">Geb&auml;ude: <b style="color:#aaa">${G.buildings.length}</b> &middot; KI: <b style="color:#aaa">${aiBldCount}</b></div>
+
+  <div class="goals"><div class="goals-h">&#x1F3C6 SIEGWEGE (einer reicht)</div>${goalLines(G).map(l => `<div>${l}</div>`).join('')}</div>
+  ${researchLine(G)}
 
   ${G.attackMode ? '<div style="font-family:Orbitron,sans-serif;font-size:11px;font-weight:900;color:#a855f7;text-shadow:0 0 10px #a855f7,0 0 25px rgba(168,85,247,.4);margin-top:4px;animation:neonPulse 1s ease-in-out infinite">&#x1F3AF ANGRIFFSMODUS &mdash; Klicke auf Feind!</div>' : ''}
   ${G.diplomacyMode ? '<div style="font-family:Orbitron,sans-serif;font-size:11px;font-weight:900;color:#00ff9d;text-shadow:0 0 10px #00ff9d,0 0 25px rgba(0,255,157,.4);margin-top:4px;animation:neonPulse 1s ease-in-out infinite">&#x1F91D DIPLOMATIE &mdash; Klicke auf Nation!</div>' : ''}
@@ -116,14 +130,13 @@ export function drawBuildBar(G) {
   if (G.mode !== 'playing') { el.innerHTML = ''; return; }
   let html = '';
   for (const [k, s] of Object.entries(BLDS)) {
-    const active = G.selected === k; const aff = G.money >= s.cost;
+    const active = G.selected === k; const cost = buildCost(G, k, s.cost); const aff = G.money >= cost;
     const glow = active ? `box-shadow:0 0 15px ${s.color}44,inset 0 0 10px ${s.color}11;border-color:${s.color}` : '';
-    html += `<div class="bb${active ? ' active' : ''}" style="opacity:${aff ? 1 : 0.35};${glow}" data-action="select" data-type="${k}"><div class="k" style="color:${s.color};text-shadow:0 0 8px ${s.color}66">${s.key}</div><div class="n" style="color:${s.color}">${s.label}</div><div class="c">${s.cost}$</div></div>`;
+    html += `<div class="bb${active ? ' active' : ''}" style="opacity:${aff ? 1 : 0.35};${glow}" data-action="select" data-type="${k}"><div class="k" style="color:${s.color};text-shadow:0 0 8px ${s.color}66">${s.key}</div><div class="n" style="color:${s.color}">${s.label}</div><div class="c">${cost}$</div></div>`;
   }
   // Diplomacy: show cheapest available cost
   const minDiploCost = G.enemyNations.reduce((min, k) => {
-    const c = G.diplomacyCount[k] || 0;
-    return Math.min(min, Math.floor(20 + c * 12 + c * c * 2));
+    return Math.min(min, diplomacyCost(G, k));
   }, 999);
   const diploReady = G.money >= minDiploCost && G.diplomacyCooldown <= 0;
   html += `<div class="bb" data-action="diplomacy" style="border-color:${diploReady ? '#ff2bd6' : '#333'};opacity:${diploReady ? 1 : 0.35};${diploReady ? 'box-shadow:0 0 10px rgba(255,43,214,.2)' : ''}"><div class="k" style="color:#ff2bd6;text-shadow:0 0 8px rgba(255,43,214,.5)">D</div><div class="n" style="color:#ff2bd6">Diplomatie</div><div class="c">${minDiploCost}$+</div></div>`;
@@ -150,7 +163,7 @@ export function setupBuildBarEvents(getG, addLog, playAlert, actions = {}) {
     const bb = e.target.closest('.bb');
     if (!bb) return;
     const G = getG();
-    if (G.nukeConfirm || G.paused) return;
+    if (G.nukeConfirm || G.paused || G.decision) return;
     const action = bb.dataset.action;
     if (action === 'nuke') {
       actions.nuke?.();
@@ -188,7 +201,7 @@ export function showNukeConfirm(G, targetKey) {
   if (!el) return;
   const n = NATIONS[targetKey];
   const ai = G.ai[targetKey];
-  const destroy = Math.min(NUKE_MAX_DESTROYED, ai ? ai.buildings.length : 0);
+  const destroy = Math.min(nukeMaxDestroyed(G), ai ? ai.buildings.length : 0);
   const next = G.nukeCount + 1;
 
   let winterLine;
@@ -208,7 +221,7 @@ export function showNukeConfirm(G, targetKey) {
       <div class="nc-title">ATOMSCHLAG AUF ${n.flag} ${n.name.toUpperCase()}?</div>
       <div class="nc-sub">Bist du sicher? Das l&auml;sst sich nicht r&uuml;ckg&auml;ngig machen.</div>
       <ul class="nc-list">
-        <li>&#x1F4A5 Bis zu ${NUKE_MAX_DESTROYED} Geb&auml;ude zerst&ouml;rt (bei diesem Ziel: ${destroy}), Milit&auml;r halbiert</li>
+        <li>&#x1F4A5 Bis zu ${nukeMaxDestroyed(G)} Geb&auml;ude zerst&ouml;rt (bei diesem Ziel: ${destroy}), Milit&auml;r halbiert</li>
         <li>&#x1F621 ${n.flag} Feindseligkeit +${NUKE_TARGET_HOSTILITY + 15}</li>
         <li>&#x1F30D Alle anderen Nationen +${NUKE_WORLD_OUTRAGE}, auch deine Verb&uuml;ndeten</li>
         ${allyLine}

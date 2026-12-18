@@ -2,6 +2,7 @@
 import { NATIONS, BLDS, MAP_POS } from './data.js';
 import { rnd, asset } from './helpers.js';
 import { drawGround } from './fx.js';
+import { ENDINGS } from './goals.js';
 import { drawMushroomCloud, drawShockwave, drawEMP } from './effects.js';
 
 // ====== TITLE SCREEN IMAGE ======
@@ -804,7 +805,7 @@ export function drawGameOver(cx, G, W, H) {
   const rAlpha = 0.5 + 0.5 * Math.sin(t * 2);
   cx.save(); cx.globalAlpha = rAlpha;
   cx.fillStyle = '#ff345d'; cx.font = '16px Orbitron, Arial';
-  cx.fillText('[ R ] NEUSTART', W / 2, H / 2 + 70);
+  cx.fillText('[ R ] ODER TIPPEN: NEUSTART', W / 2, H / 2 + 70);
   cx.restore();
   drawFinalScore(cx, G, W, H / 2 + 120, '#ff345d');
   cx.textAlign = 'left';
@@ -841,9 +842,11 @@ export function drawVictory(cx, G, W, H) {
   cx.restore();
 
   const gx = Math.random() < 0.06 ? rnd(-3, 3) : 0;
-  cx.save(); cx.shadowColor = '#00ff9d'; cx.shadowBlur = 50;
-  cx.fillStyle = '#00ff9d'; cx.font = '900 72px Orbitron, Arial'; cx.fillText('SIEG!', W / 2 + gx, H / 2 - 70);
+  const end = ENDINGS[G.ending] || ENDINGS.alliance;
+  cx.save(); cx.shadowColor = end.color; cx.shadowBlur = 50;
+  cx.fillStyle = end.color; cx.font = `900 ${Math.min(72, W / 11)}px Orbitron, Arial`; cx.fillText(end.title, W / 2 + gx, H / 2 - 70);
   cx.restore();
+  cx.fillStyle = '#ddd'; cx.font = `${Math.min(16, W / 45)}px "Share Tech Mono", Arial`; cx.fillText(end.sub, W / 2, H / 2 - 42);
 
   cx.save(); cx.shadowColor = '#fbbf24'; cx.shadowBlur = 20;
   cx.fillStyle = '#fbbf24'; cx.font = '900 26px Orbitron, Arial';
@@ -851,7 +854,7 @@ export function drawVictory(cx, G, W, H) {
   cx.restore();
 
   cx.fillStyle = '#fff'; cx.font = '18px "Share Tech Mono", Arial';
-  cx.fillText(`Runde ${G.turn} \u00b7 ${G.allies.length + 1}/5 Nationen verb\u00fcndet`, W / 2, H / 2 + 20);
+  cx.fillText(`Runde ${G.turn} \u00b7 ${G.allies.length + 1}/5 Nationen verb\u00fcndet${G.perks.length ? ' \u00b7 ' + G.perks.length + ' Forschungen' : ''}`, W / 2, H / 2 + 20);
 
   if (G.nuclearWinter) {
     cx.save(); cx.shadowColor = '#88ccff'; cx.shadowBlur = 10;
@@ -863,7 +866,7 @@ export function drawVictory(cx, G, W, H) {
   const rAlpha = 0.5 + 0.5 * Math.sin(t * 2);
   cx.save(); cx.globalAlpha = rAlpha;
   cx.fillStyle = '#00ff9d'; cx.font = '16px Orbitron, Arial';
-  cx.fillText('[ R ] NEUSTART', W / 2, H / 2 + 80);
+  cx.fillText('[ R ] ODER TIPPEN: NEUSTART', W / 2, H / 2 + 80);
   cx.restore();
   drawFinalScore(cx, G, W, H / 2 + 130, '#00ff9d');
   cx.textAlign = 'left';

@@ -16,6 +16,7 @@ export function initAudio() {
 const SAMPLES = {
   siren: asset('audio/sfx/siren.mp3'),
   nuke: asset('audio/sfx/nuke.mp3'),
+  bassdrop: asset('audio/sfx/bassdrop.mp3'),
 };
 const sampleBuffers = {};
 let sirenSource = null;
@@ -41,6 +42,29 @@ function playSample(name, volume) {
   return src;
 }
 
+// Bass drop on a nuclear impact (5.5 s cut from "Massive Bass Drop").
+// The music keeps playing, only quieter for a moment, then fades back.
+export function playBassDrop() {
+  initAudio();
+  if (playSample('bassdrop', 0.85)) duckMusic(0.35, 4.5);
+}
+
+// Music ducking: the music mixer multiplies its volume with this factor
+let duckFactor = 1;
+let duckTimer = null;
+function duckMusic(level, seconds) {
+  clearInterval(duckTimer);
+  duckFactor = level;
+  const start = performance.now() + seconds * 600, end = performance.now() + seconds * 1000;
+  duckTimer = setInterval(() => {
+    const now = performance.now();
+    if (now < start) return;
+    const k = Math.min(1, (now - start) / (end - start));
+    duckFactor = level + (1 - level) * k;
+    if (k >= 1) clearInterval(duckTimer);
+  }, 50);
+}
+
 // Long nuclear alarm (about 5 s). Does not restart while it is still running.
 export function playNukeAlarm() {
   initAudio();
@@ -52,132 +76,94 @@ export function playNukeAlarm() {
 }
 
 // ====== MP3 BACKGROUND MUSIC SYSTEM ======
-// Track mapping by DEFCON level:
-//   DEFCON 5 (Frieden) → defcon-ice-room.mp3   — atmospheric, cold
-//   DEFCON 3-4 (Wachsam/Erhöht) → red-alert-at-dawn.mp3 — tension building
-//   DEFCON 1-2 (Kritisch/Atomkrieg) → fallout-protocol.mp3 — full dread
+// One audio element per track, crossfaded by a small mixer. A track keeps its position
+// when it is faded out, so switching back does not restart it from the beginning.
+// Track mapping by DEFCON level (with hysteresis, see updateMusic):
+//   DEFCON 4-5 (Frieden)  -> defcon-ice-room.mp3     (atmospheric, cold)
+//   DEFCON 3   (Wachsam)  -> red-alert-at-dawn.mp3   (tension building)
+//   DEFCON 1-2 (Kritisch) -> fallout-protocol.mp3    (full dread)
 
 const TRACKS = {
-  peace: { src: asset('audio/defcon-ice-room.mp3'), defconRange: [4, 5] },
-  tension: { src: asset('audio/red-alert-at-dawn.mp3'), defconRange: [3, 3] },
-  war: { src: asset('audio/fallout-protocol.mp3'), defconRange: [1, 2] },
+  peace: asset('audio/defcon-ice-room.mp3'),
+  tension: asset('audio/red-alert-at-dawn.mp3'),
+  war: asset('audio/fallout-protocol.mp3'),
 };
+const TRACK_VOLUME = { peace: 0.3, tension: 0.38, war: 0.45 };
+const LEVEL = { peace: 0, tension: 1, war: 2 };
+const players = {};          // key -> HTMLAudioElement
+let currentTrack = null;     // track that is (fading) in
+let musicOn = false;
+let mixTimer = null;
+let pending = null, pendingSince = 0;
 
-let currentTrack = null; // 'peace' | 'tension' | 'war'
-let audioElement = null;
-const musicVolume = 0.35;
-let fadeInterval = null;
-
-export function startMusic(G) {
-  if (G.musicPlaying) return;
-  G.musicPlaying = true;
-
-  // Create audio element
-  if (!audioElement) {
-    audioElement = new Audio();
-    audioElement.loop = true;
-    audioElement.volume = 0; // start silent, fade in
+function player(key) {
+  if (!players[key]) {
+    const a = new Audio(TRACKS[key]);
+    a.loop = true; a.volume = 0; a.preload = 'auto';
+    players[key] = a;
   }
-
-  // Start with the right track for current DEFCON
-  const track = getTrackForDefcon(G.defcon || 5);
-  switchTrack(track, true);
+  return players[key];
 }
 
-export function stopMusic(G) {
-  if (!G.musicPlaying) return;
-  G.musicPlaying = false;
-
-  if (audioElement) {
-    // Fade out
-    fadeAudio(audioElement, audioElement.volume, 0, 1.5, () => {
-      audioElement.pause();
-    });
+// Every 50 ms: move each track's volume toward its target (current track up, others down)
+function mix() {
+  let busy = false;
+  for (const [key, a] of Object.entries(players)) {
+    const target = musicOn && key === currentTrack ? TRACK_VOLUME[key] * duckFactor : 0;
+    const step = target > a.volume ? 0.012 : 0.02; // fade in ~1.5 s, out ~1 s
+    const v = Math.abs(target - a.volume) <= step ? target : a.volume + Math.sign(target - a.volume) * step;
+    a.volume = Math.max(0, Math.min(1, v));
+    if (a.volume === 0 && target === 0) { if (!a.paused) a.pause(); }
+    else { busy = true; if (a.paused) a.play().catch(() => {}); }
   }
-  if (fadeInterval) { clearInterval(fadeInterval); fadeInterval = null; }
+  if (!busy && !musicOn) { clearInterval(mixTimer); mixTimer = null; }
 }
 
-function getTrackForDefcon(defcon) {
+function ensureMixer() {
+  if (!mixTimer) mixTimer = setInterval(mix, 50);
+}
+
+function trackForDefcon(defcon) {
   if (defcon <= 2) return 'war';
   if (defcon <= 3) return 'tension';
   return 'peace';
 }
 
-function switchTrack(trackKey, initial = false) {
-  if (trackKey === currentTrack && !initial) return;
-  if (!audioElement) return;
-
-  const track = TRACKS[trackKey];
-  if (!track) return;
-
-  const wasPlaying = !audioElement.paused;
-  const oldVolume = audioElement.volume;
-
-  if (wasPlaying && !initial) {
-    // Crossfade: fade out old, then start new
-    fadeAudio(audioElement, oldVolume, 0, 1.5, () => {
-      audioElement.src = track.src;
-      audioElement.volume = 0;
-      audioElement.play().catch(() => {});
-      fadeAudio(audioElement, 0, musicVolume, 2);
-    });
-  } else {
-    // Start fresh
-    audioElement.src = track.src;
-    audioElement.volume = initial ? 0 : musicVolume;
-    audioElement.play().catch(() => {});
-    if (initial) {
-      fadeAudio(audioElement, 0, musicVolume, 2);
-    }
-  }
-
-  currentTrack = trackKey;
+export function startMusic(G) {
+  if (G.musicPlaying) return;
+  G.musicPlaying = true;
+  musicOn = true;
+  if (!currentTrack) currentTrack = trackForDefcon(G.defcon || 5);
+  player(currentTrack);
+  ensureMixer();
 }
 
-function fadeAudio(el, from, to, duration, callback) {
-  if (fadeInterval) clearInterval(fadeInterval);
-  const steps = 30;
-  const stepTime = (duration * 1000) / steps;
-  let step = 0;
-  el.volume = from;
-
-  fadeInterval = setInterval(() => {
-    step++;
-    const progress = step / steps;
-    el.volume = from + (to - from) * progress;
-    if (step >= steps) {
-      clearInterval(fadeInterval);
-      fadeInterval = null;
-      el.volume = to;
-      if (callback) callback();
-    }
-  }, stepTime);
+export function stopMusic(G) {
+  if (!G.musicPlaying) return;
+  G.musicPlaying = false;
+  musicOn = false;
+  ensureMixer(); // fades everything out, then stops itself
 }
 
 // Pause: stop the music; updateMusic() resumes it once the game runs again
 export function pauseMusic() {
-  if (audioElement && !audioElement.paused) audioElement.pause();
+  for (const a of Object.values(players)) if (!a.paused) a.pause();
 }
 
 export function updateMusic(G) {
   if (!G.musicPlaying) return;
-
-  // Ensure audio element is playing
-  if (audioElement && audioElement.paused) {
-    audioElement.play().catch(() => {});
-  }
-
-  // Switch track based on DEFCON
-  const targetTrack = getTrackForDefcon(G.defcon || 5);
-  if (targetTrack !== currentTrack) {
-    switchTrack(targetTrack);
-  }
-
-  // Adjust volume based on DEFCON (louder when more intense)
-  const targetVolume = G.defcon <= 2 ? 0.45 : G.defcon <= 3 ? 0.38 : 0.3;
-  if (audioElement && Math.abs(audioElement.volume - targetVolume) > 0.05) {
-    // Smoothly adjust
-    audioElement.volume += (targetVolume - audioElement.volume) * 0.1;
+  musicOn = true;
+  ensureMixer();
+  // Hysteresis: a short attack must not flip the music back and forth.
+  // Getting more intense needs 3 s of the new level, calming down needs 12 s.
+  const want = trackForDefcon(G.defcon || 5);
+  if (want === currentTrack) { pending = null; return; }
+  const now = performance.now();
+  if (pending !== want) { pending = want; pendingSince = now; return; }
+  const wait = LEVEL[want] > LEVEL[currentTrack] ? 3000 : 12000;
+  if (now - pendingSince >= wait) {
+    currentTrack = want; pending = null;
+    player(want);
   }
 }
 

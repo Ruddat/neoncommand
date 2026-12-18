@@ -8,6 +8,7 @@ export function createState() {
     cam: createCamera(), cine: createCine(), endReveal: true, blackout: null,
     craters: [], ruins: [], interceptors: [], glow: {}, tint: null, glitch: 0, ash: [],
     news: [], newsDirty: true, newsX: 0,
+    clock: 0, lastDiploAt: {}, perks: [], researchLevel: 0, decision: null, tutorial: null, ending: null, diplomacyUsed: 0,
     mode: 'title',
     nation: null,
     lastT: 0,
@@ -143,6 +144,8 @@ export function selectNation(G, key) {
   G.diplomacyCooldown = 0;
   G.diplomacyCount = {};
   G.lastDiploTarget = null;
+  G.clock = 0; G.lastDiploAt = {}; G.perks = []; G.researchLevel = 0;
+  G.decision = null; G.ending = null; G.diplomacyUsed = 0;
 
   for (const k of Object.keys(NATIONS)) {
     if (k !== key) G.ai[k] = createAIState(k);
