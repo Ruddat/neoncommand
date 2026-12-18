@@ -299,15 +299,25 @@ Drei Soundtracks, die je nach DEFCON-Level automatisch überblenden:
 - **Dynamische Lautstärke:** Lauter bei höherem DEFCON-Level
 - Mit `M`-Taste stumm schalten
 
+### Samples
+
+Zwei Atom-Sounds kommen als Datei aus `public/audio/sfx/`. Lädt eine Datei nicht, spielt automatisch der Synth-Sound:
+
+| Datei | Wann |
+|-------|------|
+| `siren.mp3` (5 s) | Atom-Alarm: eigener Atomschlag abgefeuert oder KI setzt Atomwaffen ein |
+| `nuke.mp3` (6 s) | Einschlag eines Atomschlags |
+
 ### Synthetische Soundeffekte
 
-Alle Soundeffekte werden in Echtzeit mit der Web Audio API generiert — keine zusätzlichen Dateien nötig:
+Alle anderen Soundeffekte werden in Echtzeit mit der Web Audio API erzeugt:
 
 | Effekt | Beschreibung |
 |--------|-------------|
 | Explosion | Sägezahn 150→30Hz + Rauschburst |
-| Atombombe | Tiefer Sägezahn-Rumble 60→15Hz + Quadr-Crunch + Rausch-Schwanz |
+| Atombombe (Ersatz) | Tiefer Sägezahn-Rumble 60→15Hz + Quadr-Crunch + Rausch-Schwanz |
 | Sirene | Sinus 400→900→400Hz Sweep |
+| Atomrakete scharf | Funkrauschen, 6 schneller werdende Pieptöne, Zwei-Ton-Signal 880→1320Hz (Bestätigungsdialog) |
 | Gebäude gebaut | Sinus 300→600Hz aufsteigend |
 | EMP | Sinus 2000→80Hz Sweep |
 | Spionage | Sinus 800→1200→600Hz Schnellsweep |

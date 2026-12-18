@@ -4,8 +4,51 @@ import { asset } from './helpers.js';
 let audioCtx;
 
 export function initAudio() {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    loadSamples();
+  }
   return audioCtx;
+}
+
+// ====== SAMPLES (public/audio/sfx) ======
+// Loaded once; until a sample is ready (or if it fails) the synth version plays.
+const SAMPLES = {
+  siren: asset('audio/sfx/siren.mp3'),
+  nuke: asset('audio/sfx/nuke.mp3'),
+};
+const sampleBuffers = {};
+let sirenSource = null;
+
+function loadSamples() {
+  for (const [name, url] of Object.entries(SAMPLES)) {
+    fetch(url)
+      .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+      .then(data => audioCtx.decodeAudioData(data))
+      .then(buf => { sampleBuffers[name] = buf; })
+      .catch(() => { /* synth fallback stays */ });
+  }
+}
+
+function playSample(name, volume) {
+  const buf = sampleBuffers[name];
+  if (!buf) return null;
+  const src = audioCtx.createBufferSource(), g = audioCtx.createGain();
+  src.buffer = buf;
+  g.gain.value = volume;
+  src.connect(g); g.connect(audioCtx.destination);
+  src.start();
+  return src;
+}
+
+// Long nuclear alarm (about 5 s). Does not restart while it is still running.
+export function playNukeAlarm() {
+  initAudio();
+  if (sirenSource) return;
+  const src = playSample('siren', 0.7);
+  if (!src) { playSiren(); return; }
+  sirenSource = src;
+  src.onended = () => { if (sirenSource === src) sirenSource = null; };
 }
 
 // ====== MP3 BACKGROUND MUSIC SYSTEM ======
@@ -167,6 +210,7 @@ export function playBoom(v = 0.3) {
 
 export function playNuke(v = 0.5) {
   initAudio();
+  if (playSample('nuke', Math.min(1, v * 1.25))) return;
   const t = audioCtx.currentTime;
   // Deep rumble
   const o1 = audioCtx.createOscillator(), g1 = audioCtx.createGain();
@@ -210,6 +254,40 @@ export function playSiren() {
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
   o.connect(g); g.connect(audioCtx.destination);
   o.start(); o.stop(t + 0.8);
+}
+
+// Nuke being armed: short radio crackle, accelerating beeps, then a rising
+// two-tone "armed" chirp. About 1.3 s, all synthesized.
+export function playNukeArm() {
+  initAudio();
+  const t0 = audioCtx.currentTime;
+  // Radio crackle (band-passed noise)
+  const len = Math.floor(audioCtx.sampleRate * 0.3);
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.3 ? 1 : 0.25);
+  const ns = audioCtx.createBufferSource(), bp = audioCtx.createBiquadFilter(), ng = audioCtx.createGain();
+  ns.buffer = buf;
+  bp.type = 'bandpass'; bp.frequency.value = 1600; bp.Q.value = 1.2;
+  ng.gain.setValueAtTime(0.12, t0);
+  ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3);
+  ns.connect(bp); bp.connect(ng); ng.connect(audioCtx.destination);
+  ns.start(t0);
+  // Accelerating beeps
+  const beep = (at, freq, dur, vol) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(vol, at);
+    g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(at); o.stop(at + dur + 0.02);
+  };
+  let t = t0 + 0.3;
+  for (const gap of [0.2, 0.16, 0.12, 0.09, 0.07, 0.06]) { beep(t, 1800, 0.05, 0.06); t += gap; }
+  // "Armed": two rising tones
+  beep(t + 0.05, 880, 0.12, 0.09);
+  beep(t + 0.18, 1320, 0.25, 0.09);
 }
 
 export function playAlert() {

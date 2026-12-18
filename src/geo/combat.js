@@ -3,7 +3,7 @@
 import { NATIONS, BLDS, MAP_POS, ALLY_MAP } from './data.js';
 import { rnd, burst, floatText, addLog, scheduleEvent } from './helpers.js';
 import { spawnMushroom, spawnShockwave, spawnEMP, spawnSmoke, showBanner } from './effects.js';
-import { playBoom, playNuke, playSiren, playBuild, playAlert, playNuclearWinter } from './audio.js';
+import { playBoom, playNuke, playNukeAlarm, playSiren, playBuild, playAlert, playNuclearWinter } from './audio.js';
 import { removeAIBuilding } from './ai.js';
 import { attackStrength, playerDefensePower, attackMoneyLoss } from './balance.js';
 
@@ -26,7 +26,7 @@ export function launchAttack(G, fromKey) {
   else showBanner(G, `${n.flag} greift an!`, '#ff345d', 1.5);
   // AI only goes nuclear when it really hates you
   const nuclear = G.hostility[fromKey] >= 85;
-  if (nuclear) addLog(G, `\u2622\uFE0F ${n.flag} setzt ATOMWAFFEN ein!`, 'r');
+  if (nuclear) { addLog(G, `\u2622\uFE0F ${n.flag} setzt ATOMWAFFEN ein!`, 'r'); playNukeAlarm(); }
   startAttackScene(G, fromKey, strength, nuclear);
 }
 
@@ -147,7 +147,7 @@ export function counterAttack(G, targetKey, nuclear = false) {
   G.attackScene = { missiles, explosions: [] }; G.sceneTimer = 4;
   G.shake = 8; G.flash = 0.6; G.flashColor = col;
   if (nuclear) {
-    addLog(G, `\u2622\uFE0F ${pN.flag} ATOMSCHLAG auf ${n.flag} ${n.name}!`, 'r'); playSiren();
+    addLog(G, `\u2622\uFE0F ${pN.flag} ATOMSCHLAG auf ${n.flag} ${n.name}!`, 'r'); playNukeAlarm();
     showBanner(G, `\u2622\uFE0F ATOMSCHLAG \u2192 ${n.flag} ${n.name}!`, col, 3);
     G.nukeCooldown = NUKE_COOLDOWN;
     G.playerNukes = (G.playerNukes || 0) + 1;

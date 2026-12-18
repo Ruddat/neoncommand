@@ -9,7 +9,7 @@ import { launchAttack, counterAttack, aiVsAiAttack, setDimensions } from './comb
 import { drawHUD, drawIntel, drawBuildBar, setupBuildBarEvents, showNukeConfirm, hideNukeConfirm, setupNukeConfirmEvents } from './ui.js';
 import { growMil } from './balance.js';
 import { arcadeHello, arcadeStart, arcadeFinish, onArcadeMessage } from './arcade.js';
-import { initAudio, playBuild, playAlert, playBoom, playSiren, playSpy, playVictory as playVictorySound, startMusic, stopMusic, updateMusic, pauseMusic } from './audio.js';
+import { initAudio, playBuild, playAlert, playNukeArm, playBoom, playSiren, playSpy, playVictory as playVictorySound, startMusic, stopMusic, updateMusic, pauseMusic } from './audio.js';
 
 // ====== CANVAS SETUP ======
 const cv = document.getElementById('gc');
@@ -522,7 +522,7 @@ function openNukeConfirm(targetKey) {
   G.nukeMode = false;
   G.nukeConfirm = targetKey;
   showNukeConfirm(G, targetKey);
-  playAlert();
+  playNukeArm();
 }
 
 function confirmNuke() {
