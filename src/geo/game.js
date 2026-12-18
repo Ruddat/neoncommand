@@ -4,9 +4,10 @@ import { createState, selectNation } from './state.js';
 import { burst, floatText, addLog, processScheduledEvents, sumLevels } from './helpers.js';
 import { spawnShockwave, spawnEMP, showBanner, calcDefcon, updateDefconDisplay, drawScreenCrack } from './effects.js';
 import { updateAI, removeAIBuilding } from './ai.js';
-import { drawTitleScreen, drawCountrySelect, drawWorldMap, drawGameOver, drawVictory } from './renderer.js';
-import { launchAttack, counterAttack, aiVsAiAttack, setDimensions, NUKES_FOR_WINTER } from './combat.js';
-import { drawHUD, drawIntel, drawBuildBar, setupBuildBarEvents } from './ui.js';
+import { drawTitleScreen, drawCountrySelect, drawWorldMap, drawGameOver, drawVictory, menuNationAt } from './renderer.js';
+import { launchAttack, counterAttack, aiVsAiAttack, setDimensions } from './combat.js';
+import { drawHUD, drawIntel, drawBuildBar, setupBuildBarEvents, showNukeConfirm, hideNukeConfirm, setupNukeConfirmEvents } from './ui.js';
+import { arcadeHello, arcadeStart, arcadeFinish, onArcadeMessage } from './arcade.js';
 import { initAudio, playBuild, playAlert, playBoom, playSiren, playSpy, playVictory as playVictorySound, startMusic, stopMusic, updateMusic } from './audio.js';
 
 // ====== CANVAS SETUP ======
@@ -153,12 +154,14 @@ function executeSpyMission(G, targetKey) {
 // ====== GAME LOGIC ======
 function updateGame(dt) {
   if (G.mode !== 'playing') return;
+  if (G.nukeConfirm) return; // world holds its breath while you decide
 
   // Slow motion
   if (G.slowMo > 0) { G.slowMo -= dt; dt *= G.slowMoFactor; if (G.slowMo <= 0) G.slowMoFactor = 1; }
 
   G.turnTimer += dt;
   if (G.attackCooldown > 0) G.attackCooldown -= dt;
+  if (G.nukeCooldown > 0) G.nukeCooldown -= dt;
 
   // Player income (Nuclear Winter penalty)
   const bl = G.buildings;
@@ -294,6 +297,7 @@ function updateGame(dt) {
   // LOSE condition
   if (G.money < -100) {
     G.mode = 'gameover';
+    arcadeFinish(G);
     addLog(G, '\u{1F4A5} Nation zusammengebrochen!', 'r');
     showBanner(G, '\u{1F480} NATION GEFALLEN!', '#ff345d', 5);
   }
@@ -302,6 +306,7 @@ function updateGame(dt) {
   if (!G.won && G.turn >= WIN_ROUNDS && G.allies.length >= WIN_ALLIES) {
     G.won = true;
     G.mode = 'victory';
+    arcadeFinish(G);
     addLog(G, `\u{1F389} WELTHERRSCHAFT! ${G.allies.length + 1}/5 Nationen verb\u00fcndet!`, 'g');
     showBanner(G, '\u{1F389} SIEG! WELTHERRSCHAFT!', '#00ff9d', 5);
     playVictorySound();
@@ -487,6 +492,51 @@ function draw() {
   drawHUD(G); drawIntel(G); drawBuildBar(G);
 }
 
+// ====== NUCLEAR STRIKE (N + confirmation) ======
+function toggleNukeMode() {
+  if (G.mode !== 'playing' || G.nukeConfirm) return;
+  if (G.offense <= 0) { addLog(G, 'Kein Raketensilo! Atomwaffen brauchen Silos!', 'r'); playAlert(); return; }
+  if (G.nukeCooldown > 0) { addLog(G, `\u2622\uFE0F Atomwaffen noch nicht bereit! (${Math.ceil(G.nukeCooldown)}s)`, 'y'); playAlert(); return; }
+  if (G.attackCooldown > 0) { addLog(G, 'Raketen laden noch nach!', 'y'); playAlert(); return; }
+  if (G.nukeMode) { G.nukeMode = false; addLog(G, 'Atomschlag abgebrochen', 'c'); return; }
+  G.nukeMode = true; G.attackMode = false; G.diplomacyMode = false; G.spyMode = false;
+  addLog(G, '\u2622\uFE0F ATOMSCHLAG: Klicke auf ein Ziel! (N=Abbruch)', 'r'); playSiren();
+}
+
+function openNukeConfirm(targetKey) {
+  G.nukeMode = false;
+  G.nukeConfirm = targetKey;
+  showNukeConfirm(G, targetKey);
+  playAlert();
+}
+
+function confirmNuke() {
+  const k = G.nukeConfirm;
+  if (!k) return;
+  G.nukeConfirm = null;
+  hideNukeConfirm();
+  counterAttack(G, k, true);
+}
+
+function cancelNuke() {
+  if (!G.nukeConfirm) return;
+  G.nukeConfirm = null;
+  hideNukeConfirm();
+  addLog(G, '\u{1F54A}\uFE0F Atomschlag abgebrochen. Die Welt atmet auf.', 'g');
+}
+
+setupNukeConfirmEvents(confirmNuke, cancelNuke);
+
+// ====== SPIELHALLE (only when embedded) ======
+onArcadeMessage(d => {
+  if (d.type === 'hello') {
+    addLog(G, d.logged ? '\u{1F3C6} Spielhalle: Du bist angemeldet, deine Punkte z\u00e4hlen!' : '\u{1F3C6} Spielhalle: Nicht angemeldet, Punkte z\u00e4hlen nicht.', d.logged ? 'g' : 'y');
+  } else if (d.type === 'result' && d.message) {
+    addLog(G, `\u{1F3C6} ${d.message}`, d.ok ? 'g' : 'r');
+  }
+});
+arcadeHello();
+
 // ====== INPUT ======
 cv.addEventListener('mousemove', e => { G.mouseX = e.clientX; G.mouseY = e.clientY; });
 
@@ -498,26 +548,32 @@ cv.addEventListener('click', e => {
     return;
   }
   if (G.mode === 'menu') {
-    const keys = Object.keys(NATIONS);
-    const cardW = 150, cardH = 190, gap = 14;
-    const totalW = keys.length * cardW + (keys.length - 1) * gap;
-    const startX = (W - totalW) / 2;
-    const startY = H * 0.24;
-    keys.forEach((k, i) => {
-      const x = startX + i * (cardW + gap);
-      if (e.clientX > x && e.clientX < x + cardW && e.clientY > startY && e.clientY < startY + cardH) {
-        selectNation(G, k);
-        addLog(G, `${NATIONS[k].flag} ${NATIONS[k].name} gew\u00e4hlt!`, 'g');
-        addLog(G, `Milit\u00e4r: ${NATIONS[k].mil} | Wirtschaft: ${NATIONS[k].eco} | Tech: ${NATIONS[k].tech}`, 'c');
-        addLog(G, 'Alle Nationen bauen und entwickeln sich!', 'y');
-        addLog(G, 'Baue Fabriken f\u00fcr Geld, dann Verteidigung!', 'y');
-        showBanner(G, `${NATIONS[k].flag} ${NATIONS[k].name} AUFGEBAUT!`, NATIONS[k].color, 2);
-        playBuild();
-      }
-    });
+    const k = menuNationAt(W, H, e.clientX, e.clientY);
+    if (k) {
+      selectNation(G, k);
+      arcadeStart(G);
+      addLog(G, `${NATIONS[k].flag} ${NATIONS[k].name} gew\u00e4hlt!`, 'g');
+      addLog(G, `Milit\u00e4r: ${NATIONS[k].mil} | Wirtschaft: ${NATIONS[k].eco} | Tech: ${NATIONS[k].tech}`, 'c');
+      addLog(G, 'Alle Nationen bauen und entwickeln sich!', 'y');
+      addLog(G, 'Baue Fabriken f\u00fcr Geld, dann Verteidigung!', 'y');
+      showBanner(G, `${NATIONS[k].flag} ${NATIONS[k].name} AUFGEBAUT!`, NATIONS[k].color, 2);
+      playBuild();
+    }
     return;
   }
   if (G.mode === 'playing') {
+    if (G.nukeConfirm) return;
+    // Nuclear target mode
+    if (G.nukeMode) {
+      for (const k of G.enemyNations) {
+        const pos = MAP_POS[k]; const px = pos.x * W, py = pos.y * H;
+        if (Math.hypot(e.clientX - px, e.clientY - py) < 40) {
+          if (G.allies.includes(k)) { addLog(G, `${NATIONS[k].flag} Verb\u00fcndete kannst du nicht angreifen!`, 'y'); playAlert(); return; }
+          openNukeConfirm(k); return;
+        }
+      }
+      addLog(G, 'Klicke auf ein Ziel! (N=Abbruch)', 'y'); return;
+    }
     // Upgrade mode
     if (G.selected === '__upgrade') {
       upgradePlayerBuilding(e.clientX, e.clientY);
@@ -611,6 +667,12 @@ addEventListener('keydown', e => {
     G.mode = 'menu';
     return;
   }
+  // Confirmation dialog open: only Enter / Escape count
+  if (G.nukeConfirm) {
+    if (e.key === 'Enter') confirmNuke();
+    else if (e.key === 'Escape') cancelNuke();
+    return;
+  }
   if (e.key === 'r' || e.key === 'R') {
     // During a running game, R must be pressed twice within 2s
     const now = Date.now();
@@ -620,6 +682,8 @@ addEventListener('keydown', e => {
       return;
     }
     stopMusic(G);
+    hideNukeConfirm();
+    arcadeFinish(G); // a running game counts with what was reached so far
     G = createState();
     return;
   }
@@ -632,7 +696,7 @@ addEventListener('keydown', e => {
   if (e.key === 'd' || e.key === 'D') {
     if (G.diplomacyCooldown > 0) { addLog(G, `Diplomatie-Abklingzeit! (${Math.ceil(G.diplomacyCooldown)}s)`, 'y'); playAlert(); return; }
     if (G.diplomacyMode) { G.diplomacyMode = false; addLog(G, 'Diplomatie abgebrochen', 'c'); return; }
-    G.diplomacyMode = true; G.attackMode = false; G.spyMode = false;
+    G.diplomacyMode = true; G.attackMode = false; G.spyMode = false; G.nukeMode = false;
     // Show current costs per nation
     const costHints = G.enemyNations.map(k => {
       const c = G.diplomacyCount[k] || 0;
@@ -645,9 +709,8 @@ addEventListener('keydown', e => {
     if (G.offense <= 0) { addLog(G, 'Kein Raketensilo! Baue erst Silos!', 'r'); playAlert(); return; }
     if (G.attackCooldown > 0) { addLog(G, 'Raketen laden noch nach!', 'y'); playAlert(); return; }
     if (G.attackMode) { G.attackMode = false; addLog(G, 'Angriff abgebrochen', 'c'); return; }
-    G.attackMode = true; G.diplomacyMode = false; G.spyMode = false;
-    addLog(G, '\u{1F3AF} Klicke auf eine Nation zum Angreifen! (K=Abbruch)', 'p'); playAlert();
-    if (!G.nuclearWinter && G.nukeCount === NUKES_FOR_WINTER - 1) addLog(G, '\u2622\uFE0F WARNUNG: Dieser Angriff l\u00f6st den NUKLEARWINTER aus!', 'r');
+    G.attackMode = true; G.diplomacyMode = false; G.spyMode = false; G.nukeMode = false;
+    addLog(G, '\u{1F3AF} Konventioneller Angriff: Klicke auf eine Nation! (K=Abbruch)', 'p'); playAlert();
     return;
   }
   if (e.key === 'u' || e.key === 'U') {
@@ -659,11 +722,13 @@ addEventListener('keydown', e => {
     if (G.spies <= 0) { addLog(G, 'Kein Spionage-HQ! Baue erst Spionage-HQs!', 'r'); playAlert(); return; }
     if (G.spyCooldown > 0) { addLog(G, `Spione auf Mission! (${Math.ceil(G.spyCooldown)}s)`, 'y'); playAlert(); return; }
     if (G.spyMode) { G.spyMode = false; addLog(G, 'Spionage abgebrochen', 'c'); return; }
-    G.spyMode = true; G.attackMode = false; G.diplomacyMode = false;
+    G.spyMode = true; G.attackMode = false; G.diplomacyMode = false; G.nukeMode = false;
     addLog(G, '\u{1F575}\uFE0F Klicke auf eine Nation f\u00fcr Spionage! (X=Abbruch)', 'p'); playAlert();
     return;
   }
   if (e.key === '6') G.selected = 'spyhq';
+  if (e.key === 'n' || e.key === 'N') { toggleNukeMode(); return; }
+  if (e.key === 'Escape' && G.nukeMode) { G.nukeMode = false; addLog(G, 'Atomschlag abgebrochen', 'c'); return; }
   if (e.key === 'm' || e.key === 'M') {
     if (G.musicPlaying) { stopMusic(G); addLog(G, '\u{1F507} Musik aus', 'c'); }
     else { startMusic(G); addLog(G, '\u{1F3B5} Musik an', 'g'); }
@@ -672,7 +737,7 @@ addEventListener('keydown', e => {
 });
 
 // Setup build bar events
-setupBuildBarEvents(G, addLog, playAlert);
+setupBuildBarEvents(() => G, addLog, playAlert, { nuke: toggleNukeMode });
 
 // ====== WEATHER SYSTEM ======
 function updateWeather(G, W, H) {

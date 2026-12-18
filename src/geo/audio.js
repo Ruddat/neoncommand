@@ -1,4 +1,6 @@
 // ====== AUDIO SYSTEM (Web Audio API + MP3 Background Music) ======
+import { asset } from './helpers.js';
+
 let audioCtx;
 
 export function initAudio() {
@@ -13,9 +15,9 @@ export function initAudio() {
 //   DEFCON 1-2 (Kritisch/Atomkrieg) → fallout-protocol.mp3 — full dread
 
 const TRACKS = {
-  peace: { src: '/audio/defcon-ice-room.mp3', defconRange: [4, 5] },
-  tension: { src: '/audio/red-alert-at-dawn.mp3', defconRange: [3, 3] },
-  war: { src: '/audio/fallout-protocol.mp3', defconRange: [1, 2] },
+  peace: { src: asset('audio/defcon-ice-room.mp3'), defconRange: [4, 5] },
+  tension: { src: asset('audio/red-alert-at-dawn.mp3'), defconRange: [3, 3] },
+  war: { src: asset('audio/fallout-protocol.mp3'), defconRange: [1, 2] },
 };
 
 let currentTrack = null; // 'peace' | 'tension' | 'war'

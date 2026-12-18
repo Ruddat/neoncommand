@@ -1,5 +1,13 @@
 // ====== HELPER FUNCTIONS ======
 
+// URL of a file in public/ (e.g. 'img/startscreen.png'), wherever the game runs:
+// - Vite dev / build: public/ is served at the base URL (import.meta.env exists)
+// - Laragon or any plain web server: the project folder itself is served, so public/ is /public/
+const PUBLIC_BASE = import.meta.env ? import.meta.env.BASE_URL : '/public/';
+export function asset(path) {
+  return PUBLIC_BASE + path;
+}
+
 // Sum of (level * perLevel) over all buildings of one type
 export function sumLevels(buildings, type, perLevel = 1) {
   let s = 0;

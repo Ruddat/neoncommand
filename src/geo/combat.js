@@ -117,13 +117,20 @@ function resolveAttack(G, fromKey, strength) {
   }
 }
 
-// ====== PLAYER COUNTER-ATTACK ======
-export function counterAttack(G, targetKey) {
+// ====== PLAYER ATTACK (K = conventional, N = nuclear) ======
+export const NUKE_COOLDOWN = 30;      // seconds between nuclear strikes
+export const NUKE_MAX_DESTROYED = 3;  // buildings destroyed by one nuclear strike
+export const NUKE_WORLD_OUTRAGE = 12; // hostility of every other nation
+export const NUKE_TARGET_HOSTILITY = 40;
+
+export function counterAttack(G, targetKey, nuclear = false) {
   if (G.offense <= 0) { addLog(G, 'Kein Raketensilo! Baue erst Raketensilos!', 'r'); playAlert(); return; }
   if (G.attackCooldown > 0) { addLog(G, 'Raketen laden nach...', 'y'); playAlert(); return; }
+  if (nuclear && G.nukeCooldown > 0) { addLog(G, `Atomwaffen noch nicht bereit! (${Math.ceil(G.nukeCooldown)}s)`, 'y'); playAlert(); return; }
 
   const n = NATIONS[targetKey]; const ai = G.ai[targetKey];
   const pN = NATIONS[G.nation];
+  const col = nuclear ? '#ff6a00' : '#a855f7';
   G.hostility[targetKey] = Math.min(100, G.hostility[targetKey] + 15);
 
   const from = MAP_POS[G.nation], to = MAP_POS[targetKey];
@@ -133,13 +140,20 @@ export function counterAttack(G, targetKey) {
   const count = Math.min(6, Math.floor(G.offense / 15) + 1);
   const missiles = [];
   for (let i = 0; i < count; i++) {
-    missiles.push({ x: fx + rnd(-15, 15), y: fy + rnd(-15, 15), vx: Math.cos(angle) * speed + rnd(-15, 15), vy: Math.sin(angle) * speed + rnd(-15, 15), color: '#a855f7' });
+    missiles.push({ x: fx + rnd(-15, 15), y: fy + rnd(-15, 15), vx: Math.cos(angle) * speed + rnd(-15, 15), vy: Math.sin(angle) * speed + rnd(-15, 15), color: col });
   }
   G.attackScene = { missiles, explosions: [] }; G.sceneTimer = 4;
-  G.shake = 8; G.flash = 0.6; G.flashColor = '#a855f7';
-  addLog(G, `\u{1F680} ${pN.flag} greift ${n.flag} ${n.name} an! ${count} Raketen!`, 'p'); playSiren();
-  showBanner(G, `\u{1F680} ${pN.flag} \u2192 ${n.flag} ${n.name}!`, '#a855f7', 2);
-  spawnSmoke(G, fx, fy, '#a855f7');
+  G.shake = 8; G.flash = 0.6; G.flashColor = col;
+  if (nuclear) {
+    addLog(G, `\u2622\uFE0F ${pN.flag} ATOMSCHLAG auf ${n.flag} ${n.name}!`, 'r'); playSiren();
+    showBanner(G, `\u2622\uFE0F ATOMSCHLAG \u2192 ${n.flag} ${n.name}!`, col, 3);
+    G.nukeCooldown = NUKE_COOLDOWN;
+    G.playerNukes = (G.playerNukes || 0) + 1;
+  } else {
+    addLog(G, `\u{1F680} ${pN.flag} greift ${n.flag} ${n.name} an! ${count} Raketen!`, 'p'); playSiren();
+    showBanner(G, `\u{1F680} ${pN.flag} \u2192 ${n.flag} ${n.name}!`, col, 2);
+  }
+  spawnSmoke(G, fx, fy, col);
   G.attackCooldown = 5;
 
   const timeToTarget = Math.hypot(tx - fx, ty - fy) / speed;
@@ -148,23 +162,29 @@ export function counterAttack(G, targetKey) {
     scheduleEvent(G, timeToTarget + i * 0.25, () => {
       if (!G.attackScene) return;
       const ex = tx + rnd(-50, 50), ey = ty + rnd(-50, 50);
-      G.attackScene.explosions.push({ x: ex, y: ey, life: 1, max: 1, size: rnd(25, 60), color: '#a855f7' });
-      burst(G, ex, ey, '#a855f7', 15, 1.5); burst(G, ex, ey, '#ffb000', 10);
-      spawnMushroom(G, ex, ey, '#a855f7', 0.9);
-      if (i === 0) registerNuke(G);
-      spawnEMP(G, ex, ey);
-      G.shake = Math.max(G.shake, 10); G.flash = 0.7; G.flashColor = '#a855f7';
+      G.attackScene.explosions.push({ x: ex, y: ey, life: 1, max: 1, size: rnd(25, 60), color: col });
+      burst(G, ex, ey, col, 15, 1.5); burst(G, ex, ey, '#ffb000', 10);
+      if (nuclear) {
+        spawnMushroom(G, ex, ey, col, 1.1);
+        spawnEMP(G, ex, ey);
+        if (i === 0) { registerNuke(G); G.slowMo = 0.8; G.slowMoFactor = 0.3; }
+        G.shake = Math.max(G.shake, 16); G.flash = 1; G.flashColor = '#ffffff';
+      } else {
+        spawnShockwave(G, ex, ey, col, 70); playBoom(0.3);
+        G.shake = Math.max(G.shake, 8); G.flash = 0.5; G.flashColor = col;
+      }
     });
   }
 
   scheduleEvent(G, timeToTarget + count * 0.25 + 0.5, () => {
+    if (nuclear) { resolveNuclearStrike(G, targetKey); return; }
     if (ai && ai.buildings.length > 0) {
       const b = removeAIBuilding(ai, Math.floor(Math.random() * ai.buildings.length));
       burst(G, b.x, b.y, '#ff345d', 20, 1.5); floatText(G, b.x, b.y - 25, 'BOOM!', '#ff345d', 20);
-      spawnMushroom(G, b.x, b.y, '#a855f7', 1);
+      spawnShockwave(G, b.x, b.y, col, 90);
       addLog(G, `\u{1F4A5} ${BLDS[b.type].label} von ${n.flag} zerst\u00f6rt!`, 'p');
     }
-    addLog(G, `\u{1F680} Angriff auf ${n.flag} ${n.name} abgeschlossen!`, 'p'); playNuke(0.5);
+    addLog(G, `\u{1F680} Angriff auf ${n.flag} ${n.name} abgeschlossen!`, 'p'); playBoom(0.5);
     G.hostility[targetKey] += 20;
     const theirAllies = ALLY_MAP[targetKey] || [];
     theirAllies.forEach(ally => {
@@ -189,6 +209,31 @@ export function counterAttack(G, targetKey) {
     });
 
   });
+}
+
+// Nuclear strike: heavy damage, but the whole world turns against you
+function resolveNuclearStrike(G, targetKey) {
+  const n = NATIONS[targetKey]; const ai = G.ai[targetKey];
+  let destroyed = 0;
+  while (ai && ai.buildings.length > 0 && destroyed < NUKE_MAX_DESTROYED) {
+    const b = removeAIBuilding(ai, Math.floor(Math.random() * ai.buildings.length));
+    burst(G, b.x, b.y, '#ff6a00', 25, 1.6);
+    spawnMushroom(G, b.x, b.y, '#ff6a00', 0.8);
+    destroyed++;
+  }
+  if (ai) ai.mil = Math.floor(ai.mil * 0.5);
+  const pos = MAP_POS[targetKey];
+  floatText(G, pos.x * W, pos.y * H - 40, `\u2622\uFE0F -${destroyed} Geb\u00e4ude, Milit\u00e4r halbiert`, '#ff6a00', 18);
+  addLog(G, `\u2622\uFE0F ${n.flag} ${n.name} verw\u00fcstet: ${destroyed} Geb\u00e4ude zerst\u00f6rt, Milit\u00e4r halbiert!`, 'r');
+  playNuke(0.8);
+
+  G.hostility[targetKey] += NUKE_TARGET_HOSTILITY;
+  // World outrage: everyone else, allies included
+  for (const k of G.enemyNations) {
+    if (k === targetKey) continue;
+    G.hostility[k] += NUKE_WORLD_OUTRAGE;
+  }
+  addLog(G, `\u{1F30D} Weltweite Emp\u00f6rung! Alle Nationen +${NUKE_WORLD_OUTRAGE} Feindseligkeit`, 'r');
 }
 
 // ====== NUCLEAR WINTER ======

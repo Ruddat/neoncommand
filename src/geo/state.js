@@ -52,6 +52,14 @@ export function createState() {
     screenCrack: null,
     scanlineOffset: 0,
     attackCooldown: 0,
+    // Nuclear strike (N): target mode, cooldown, pending confirmation
+    nukeMode: false,
+    nukeCooldown: 0,
+    nukeConfirm: null,
+    playerNukes: 0,
+    // Spielhalle: a reported run is open, score shown on the end screen
+    arcadeRun: false,
+    finalScore: null,
     // Scheduled events (replaces setTimeout)
     scheduledEvents: [],
     // Win tracking
@@ -107,6 +115,10 @@ export function selectNation(G, key) {
   G.slowMo = 0;
   G.slowMoFactor = 1;
   G.attackCooldown = 0;
+  G.nukeMode = false;
+  G.nukeCooldown = 0;
+  G.nukeConfirm = null;
+  G.playerNukes = 0;
   G.screenCrack = null;
   G.attackMode = false;
   G.diplomacyMode = false;

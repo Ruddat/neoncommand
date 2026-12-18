@@ -1,6 +1,6 @@
 // ====== RENDERER ======
 import { NATIONS, BLDS, MAP_POS } from './data.js';
-import { rnd } from './helpers.js';
+import { rnd, asset } from './helpers.js';
 import {
   drawMushroomCloud, drawShockwave, drawEMP, drawBanner,
   drawScanlines,
@@ -13,8 +13,29 @@ try {
   titleImg = new Image();
   titleImg.onload = () => { titleImgLoaded = true; };
   titleImg.onerror = () => { titleImgLoaded = false; };
-  titleImg.src = '/img/startscreen.png';
+  titleImg.src = asset('img/startscreen.png');
 } catch { titleImgLoaded = false; }
+
+// ====== NATION SELECT LAYOUT (shared by drawing and clicking) ======
+// x/y: top-left of the card row on screen; s: scale (1 = full size)
+export function menuLayout(W, H) {
+  const n = Object.keys(NATIONS).length;
+  const cardW = 155, cardH = 210, gap = 14;
+  const totalW = n * cardW + (n - 1) * gap;
+  const s = Math.min(1, (W - 24) / totalW, (H * 0.62) / cardH);
+  return { cardW, cardH, gap, s, x: (W - totalW * s) / 2, y: H * 0.25 };
+}
+
+// Nation key under the screen point, or null
+export function menuNationAt(W, H, px, py) {
+  const L = menuLayout(W, H);
+  const keys = Object.keys(NATIONS);
+  for (let i = 0; i < keys.length; i++) {
+    const x = L.x + i * (L.cardW + L.gap) * L.s;
+    if (px > x && px < x + L.cardW * L.s && py > L.y && py < L.y + L.cardH * L.s) return keys[i];
+  }
+  return null;
+}
 
 // ====== DRAW: TITLE SCREEN ======
 export function drawTitleScreen(cx, G, W, H) {
@@ -310,17 +331,18 @@ export function drawCountrySelect(cx, G, W, H) {
   cx.fillStyle = '#667'; cx.font = '13px "Share Tech Mono", Arial';
   cx.fillText('Strategie \u00b7 Diplomatie \u00b7 Nuklearkrieg \u00b7 Weltherrschaft', W / 2, H * 0.08 + 78);
 
-  // Nation cards
+  // Nation cards: drawn at full size, scaled down as a whole on narrow screens (e.g. Spielhalle iframe)
   const keys = Object.keys(NATIONS);
-  const cardW = 155, cardH = 210, gap = 14;
-  const totalW = keys.length * cardW + (keys.length - 1) * gap;
-  const startX = (W - totalW) / 2;
-  const startY = H * 0.25;
+  const L = menuLayout(W, H);
+  const { cardW, cardH, gap, s } = L;
+  const startX = L.x / s, startY = L.y / s;       // in scaled (card) coordinates
+  const mx = G.mouseX / s, my = G.mouseY / s;
+  cx.save(); cx.scale(s, s);
 
   keys.forEach((k, i) => {
     const n = NATIONS[k];
     const x = startX + i * (cardW + gap);
-    const hover = G.mouseX > x && G.mouseX < x + cardW && G.mouseY > startY && G.mouseY < startY + cardH;
+    const hover = mx > x && mx < x + cardW && my > startY && my < startY + cardH;
 
     // Card background with gradient
     cx.save();
@@ -401,6 +423,7 @@ export function drawCountrySelect(cx, G, W, H) {
     cx.fillStyle = '#555'; cx.font = '8px "Share Tech Mono", Arial';
     cx.fillText(`Start: ${n.money}$`, x + cardW / 2, startY + 200);
   });
+  cx.restore();
 
   // Bottom neon line
   cx.save();
@@ -558,6 +581,19 @@ export function drawWorldMap(cx, G, W, H, canBuild) {
       cx.lineWidth = mouseNear ? 3 : 1; cx.setLineDash(mouseNear ? [] : [4, 4]);
       cx.beginPath(); cx.arc(px, py, 35 + Math.sin(Date.now() * 0.004) * 4, 0, 7); cx.stroke();
       cx.setLineDash([]); cx.restore();
+    }
+    // Nuclear target mode: pulsing orange ring with radiation sign
+    if (G.nukeMode && !isP && !G.allies.includes(k)) {
+      cx.save(); cx.strokeStyle = mouseNear ? '#ff6a00' : '#ff6a0044';
+      cx.lineWidth = mouseNear ? 4 : 1.5; cx.setLineDash(mouseNear ? [] : [6, 4]);
+      cx.beginPath(); cx.arc(px, py, 38 + Math.sin(Date.now() * 0.008) * 6, 0, 7); cx.stroke();
+      cx.setLineDash([]);
+      if (mouseNear) {
+        cx.font = 'bold 22px Arial'; cx.textAlign = 'center'; cx.fillStyle = '#ff6a00';
+        cx.shadowColor = '#ff6a00'; cx.shadowBlur = 15;
+        cx.fillText('\u2622', px, py - 48);
+      }
+      cx.restore();
     }
     // Spy mode targeting
     if (G.spyMode && !isP) {
@@ -767,7 +803,16 @@ export function drawGameOver(cx, G, W, H) {
   cx.fillStyle = '#ff345d'; cx.font = '16px Orbitron, Arial';
   cx.fillText('[ R ] NEUSTART', W / 2, H / 2 + 70);
   cx.restore();
+  drawFinalScore(cx, G, W, H / 2 + 120, '#ff345d');
   cx.textAlign = 'left';
+}
+
+function drawFinalScore(cx, G, W, y, glow) {
+  if (G.finalScore == null) return;
+  cx.save(); cx.textAlign = 'center'; cx.shadowColor = glow; cx.shadowBlur = 20;
+  cx.fillStyle = '#fbbf24'; cx.font = '900 28px Orbitron, Arial';
+  cx.fillText(`${G.finalScore.toLocaleString('de-DE')} PUNKTE`, W / 2, y);
+  cx.restore();
 }
 
 // ====== DRAW: VICTORY ======
@@ -817,6 +862,7 @@ export function drawVictory(cx, G, W, H) {
   cx.fillStyle = '#00ff9d'; cx.font = '16px Orbitron, Arial';
   cx.fillText('[ R ] NEUSTART', W / 2, H / 2 + 80);
   cx.restore();
+  drawFinalScore(cx, G, W, H / 2 + 130, '#00ff9d');
   cx.textAlign = 'left';
 }
 

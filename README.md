@@ -31,6 +31,24 @@ npm run build
 # → Ausgabe in dist/
 ```
 
+### Für die Web-Spielhalle (Finsterkaff) packen
+
+```bash
+npm run pack:spielhalle
+# → neoncommand-spielhalle.zip (nur Geopolitik, mit cover.png)
+```
+
+Installieren im Projekt `unterwelt-backend`:
+
+```bash
+php artisan spielhalle:install neon-command C:\laragon\www\neoncommand\neoncommand-spielhalle.zip --title="Neon Command" --activate
+```
+
+Eingebettet meldet das Spiel per `postMessage` den Start (Nation gewählt) und am Ende die Punkte (Sieg, Untergang oder Neustart mitten im Spiel), siehe `src/geo/arcade.js`.
+**Punkte:** 1.000 je Runde · 2.000 je Verbündetem · +10.000 Sieg · −3.000 je eigenem Atomschlag.
+
+Das Spiel läuft unter Vite, Laragon (`neoncommand.test`) und als gebauter Ordner: Bild und Musik werden über `asset()` in `src/geo/helpers.js` gefunden.
+
 ### Voraussetzungen
 
 - Moderner Browser (Chrome, Firefox, Edge, Safari)
@@ -53,7 +71,8 @@ npm run build
 | `5` | **Raketensilo** bauen (150$) — ermöglicht Angriffe |
 | `6` | **Spionage-HQ** bauen (120$) — ermöglicht Spionage |
 | `D` | **Diplomatie-Modus** (20$ pro Aktion) — Beziehungen verbessern |
-| `K` | **Angriffs-Modus** — Raketen auf feindliche Nation abschießen |
+| `K` | **Angriffs-Modus** — konventionelle Raketen auf feindliche Nation abschießen |
+| `N` | **Atomschlag** — Ziel wählen, dann im Dialog mit `Enter` bestätigen oder mit `Esc` abbrechen |
 | `X` | **Spionage-Modus** — Spionagemission gegen eine Nation starten |
 | `U` | **Upgrade-Modus** — Gebäude auf Level 3 verbessern |
 | `M` | **Musik** an/aus schalten |
@@ -67,7 +86,7 @@ npm run build
 
 ### Bauleiste
 
-Am unteren Bildschirmrand gibt es zusätzlich klickbare Buttons für alle Gebäude und Aktionen (D, K, X, U).
+Am unteren Bildschirmrand gibt es zusätzlich klickbare Buttons für alle Gebäude und Aktionen (D, K, N, X, U).
 
 ---
 
@@ -119,16 +138,29 @@ Jede Nation hat unterschiedliche Startwerte für Militär, Wirtschaft und Techno
 - **Atomschlag:** Nur bei Feindseligkeit ≥ 85 setzt die KI Atomwaffen ein (Pilzwolken, +1 Nuklearzähler pro Angriff)
   - Schaden = 0: Angriff abgewehrt, Feindseligkeit -5
 
-### Spieler-Angriff (K-Taste)
+### Konventioneller Angriff (K-Taste)
 
 - Mindestens 1 Raketensilo erforderlich (Offensivkraft > 0)
 - **5 Sekunden Abklingzeit** zwischen Angriffen
 - Startet `min(6, Offensivkraft/15 + 1)` Raketen
-- +15 Feindseligkeit beim Ziel pro Angriff
+- +15 Feindseligkeit beim Ziel beim Start, +20 beim Einschlag
 - Zerstört ein zufälliges KI-Gebäude bei Treffer
 - **Kettenreaktion:** Ziele-Alliierte werden wütend (+10), eigene Alliierte profitieren (-5)
-- Jeder Angriff ist ein Atomschlag und erhöht den globalen Nuklearzähler um **1** (egal wie viele Raketen)
-- Vor dem Angriff, der den Nuklearwinter auslösen würde, erscheint eine Warnung
+- Zählt **nicht** zum Nuklearzähler
+
+### Atomschlag (N-Taste)
+
+1. `N` drücken (oder ☢-Button in der Bauleiste): Ziele werden orange markiert
+2. Feindliche Nation anklicken
+3. **Bestätigungsdialog** — das Spiel pausiert, bis du entscheidest:
+   - Zeigt alle Folgen, warnt, wenn der Schlag den **Nuklearwinter** auslöst oder ein **Verbündeter das Bündnis brechen** würde
+   - `Enter` / **ABFEUERN** feuert, `Esc` / **Abbrechen** bricht ab
+
+Wirkung:
+- Zerstört bis zu **3 Gebäude** des Ziels und **halbiert** dessen Militär
+- Ziel: +55 Feindseligkeit · **alle anderen Nationen +12** (auch Verbündete)
+- Erhöht den Nuklearzähler um **1**
+- **30 Sekunden Abklingzeit**, Silo erforderlich, Verbündete können nicht angegriffen werden
 
 ### Automatischer Gegenangriff
 
@@ -189,7 +221,7 @@ Das Spionage-System wird durch den Bau von Spionage-HQs freigeschaltet (Taste `6
 
 ## ☢️ Nuklearwinter
 
-Wenn **3 Atomschläge** weltweit ausgeführt wurden (ein Angriff = ein Schlag), bricht der Nuklearwinter aus. Dies ist **irreversibel** und dauert bis zum Spielende an.
+Wenn **3 Atomschläge** weltweit ausgeführt wurden (eigene Atomschläge per `N` oder KI-Atomangriffe bei Feindseligkeit ≥ 85), bricht der Nuklearwinter aus. Dies ist **irreversibel** und dauert bis zum Spielende an.
 
 ### Auswirkungen
 
