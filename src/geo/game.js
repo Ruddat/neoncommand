@@ -5,7 +5,7 @@ import { rnd, burst, floatText, addLog, scheduleEvent, processScheduledEvents, c
 import { spawnShockwave, spawnMushroom, spawnSmoke, spawnEMP, showBanner, calcDefcon, updateDefconDisplay } from './effects.js';
 import { updateAI } from './ai.js';
 import { drawTitleScreen, drawCountrySelect, drawWorldMap, drawGameOver, drawVictory } from './renderer.js';
-import { launchAttack, counterAttack, aiVsAiAttack, setDimensions } from './combat.js';
+import { launchAttack, counterAttack, aiVsAiAttack, setDimensions, NUKES_FOR_WINTER } from './combat.js';
 import { drawHUD, drawIntel, drawBuildBar, setupBuildBarEvents } from './ui.js';
 import { initAudio, playBuild, playAlert, playBoom, playSiren, playVictory as playVictorySound, startMusic, stopMusic, updateMusic } from './audio.js';
 
@@ -14,16 +14,27 @@ const cv = document.getElementById('gc');
 const cx = cv.getContext('2d');
 let W, H;
 
+// ====== GAME STATE ======
+let G = createState();
+
+// Buildings are stored in pixels, nations relative to the screen:
+// on resize, scale every stored position so buildings stay with their nation.
+function rescalePositions(sx, sy) {
+  const scale = arr => { for (const o of arr || []) { o.x *= sx; o.y *= sy; } };
+  scale(G.buildings);
+  for (const k of Object.keys(G.ai)) scale(G.ai[k].buildings);
+  scale(G.aiBuildAnims);
+}
+
 function resize() {
+  const oldW = W, oldH = H;
   W = cv.width = innerWidth;
   H = cv.height = innerHeight;
   setDimensions(W, H);
+  if (oldW && oldH && (oldW !== W || oldH !== H)) rescalePositions(W / oldW, H / oldH);
 }
 resize();
 addEventListener('resize', resize);
-
-// ====== GAME STATE ======
-let G = createState();
 
 // ====== PLAYER BUILDING ======
 function canBuild(type, mx, my) {
@@ -116,9 +127,11 @@ function executeSpyMission(G, targetKey) {
       const types = {}; ai.buildings.forEach(b => { types[b.type] = (types[b.type] || 0) + 1; });
       intel.push(Object.entries(types).map(([t, c]) => `${BLDS[t].label}\u00d7${c}`).join(', '));
     }
-    G.hostility[targetKey] = Math.max(0, G.hostility[targetKey] - 8 * spyPower);
+    // Capped so spying can't replace diplomacy: 8 / 10 / 12 ... max 16
+    const intelBonus = Math.min(16, 6 + 2 * spyPower);
+    G.hostility[targetKey] = Math.max(0, G.hostility[targetKey] - intelBonus);
     addLog(G, `\u{1F575}\uFE0F Intel: ${n.flag} — ${intel.join(' | ')}`, 'c');
-    addLog(G, `\u{1F575}\uFE0F Beziehungen zu ${n.flag} verbessert durch verdeckte Diplomatie! (-${8 * spyPower})`, 'g');
+    addLog(G, `\u{1F575}\uFE0F Beziehungen zu ${n.flag} verbessert durch verdeckte Diplomatie! (-${intelBonus})`, 'g');
     spawnShockwave(G, px, py, '#ff2bd6', 100);
     playBuild();
   } else if (roll < 0.8) {
@@ -198,12 +211,8 @@ function updateGame(dt) {
     G.hostility[a] = Math.max(0, G.hostility[a] - 2.5 * dt);
   });
 
-  // Nuclear Winter effects
-  if (G.nuclearWinter) {
-    G.nuclearWinterTimer = (G.nuclearWinterTimer || 0) + dt;
-    // Income penalty already applied in triggerNuclearWinter, but keep reinforcing
-    if (G.income > 0) G.income = Math.floor(G.income * 0.97); // slow decay
-  }
+  // Nuclear Winter timer (income penalty is applied above via winterPenalty)
+  if (G.nuclearWinter) G.nuclearWinterTimer = (G.nuclearWinterTimer || 0) + dt;
 
   // Ally betrayal
   for (let i = G.allies.length - 1; i >= 0; i--) {
@@ -229,6 +238,9 @@ function updateGame(dt) {
 
   // Turn system
   if (G.turnTimer >= G.turnLength) { G.turnTimer = 0; G.turn++; processTurn(); }
+
+  // Keep hostility in 0..100 (events and combat add without bounds)
+  for (const k of G.enemyNations) G.hostility[k] = Math.min(100, Math.max(0, G.hostility[k]));
 
   // DEFCON
   G.defcon = calcDefcon(G);
@@ -629,6 +641,13 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'r' || e.key === 'R') {
+    // During a running game, R must be pressed twice within 2s
+    const now = Date.now();
+    if (G.mode === 'playing' && !(G.restartArmedAt && now - G.restartArmedAt < 2000)) {
+      G.restartArmedAt = now;
+      addLog(G, '\u26A0\uFE0F Neustart? Nochmal R dr\u00fccken!', 'y'); playAlert();
+      return;
+    }
     stopMusic(G);
     G = createState();
     return;
@@ -642,7 +661,7 @@ addEventListener('keydown', e => {
   if (e.key === 'd' || e.key === 'D') {
     if (G.diplomacyCooldown > 0) { addLog(G, `Diplomatie-Abklingzeit! (${Math.ceil(G.diplomacyCooldown)}s)`, 'y'); playAlert(); return; }
     if (G.diplomacyMode) { G.diplomacyMode = false; addLog(G, 'Diplomatie abgebrochen', 'c'); return; }
-    G.diplomacyMode = true; G.attackMode = false;
+    G.diplomacyMode = true; G.attackMode = false; G.spyMode = false;
     // Show current costs per nation
     const costHints = G.enemyNations.map(k => {
       const c = G.diplomacyCount[k] || 0;
@@ -655,8 +674,9 @@ addEventListener('keydown', e => {
     if (G.offense <= 0) { addLog(G, 'Kein Raketensilo! Baue erst Silos!', 'r'); playAlert(); return; }
     if (G.attackCooldown > 0) { addLog(G, 'Raketen laden noch nach!', 'y'); playAlert(); return; }
     if (G.attackMode) { G.attackMode = false; addLog(G, 'Angriff abgebrochen', 'c'); return; }
-    G.attackMode = true; G.diplomacyMode = false;
+    G.attackMode = true; G.diplomacyMode = false; G.spyMode = false;
     addLog(G, '\u{1F3AF} Klicke auf eine Nation zum Angreifen! (K=Abbruch)', 'p'); playAlert();
+    if (!G.nuclearWinter && G.nukeCount === NUKES_FOR_WINTER - 1) addLog(G, '\u2622\uFE0F WARNUNG: Dieser Angriff l\u00f6st den NUKLEARWINTER aus!', 'r');
     return;
   }
   if (e.key === 'u' || e.key === 'U') {
@@ -678,7 +698,6 @@ addEventListener('keydown', e => {
     else { startMusic(G); addLog(G, '\u{1F3B5} Musik an', 'g'); }
     return;
   }
-  playAlert();
 });
 
 // Setup build bar events

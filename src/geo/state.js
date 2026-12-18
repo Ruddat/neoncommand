@@ -129,7 +129,7 @@ export function selectNation(G, key) {
     if (k !== key) G.ai[k] = createAIState(k);
     G.hostility[k] = k === key ? 0 : 10 + (Math.random() * 20);
   }
-  G.allies = ALLY_MAP[key] || [];
+  G.allies = [...(ALLY_MAP[key] || [])]; // copy: never mutate ALLY_MAP
   G.enemyNations = Object.keys(NATIONS).filter(k => k !== key);
   G.allies.forEach(a => G.hostility[a] = Math.max(0, G.hostility[a] - 15));
 }

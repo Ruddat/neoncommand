@@ -5,6 +5,14 @@ import { rnd, burst, floatText, addLog, scheduleEvent } from './helpers.js';
 import { spawnMushroom, spawnShockwave, spawnEMP, spawnSmoke, showBanner } from './effects.js';
 import { playBoom, playNuke, playSiren, playBuild, playAlert, playNuclearWinter } from './audio.js';
 
+// ====== NUKE COUNTER ======
+// One nuclear strike counts once, no matter how many missiles it has.
+export const NUKES_FOR_WINTER = 3;
+function registerNuke(G) {
+  G.nukeCount++;
+  if (G.nukeCount >= NUKES_FOR_WINTER && !G.nuclearWinter) triggerNuclearWinter(G);
+}
+
 // ====== AI ATTACK ON PLAYER ======
 export function launchAttack(G, fromKey) {
   const ai = G.ai[fromKey]; const n = NATIONS[fromKey];
@@ -14,10 +22,13 @@ export function launchAttack(G, fromKey) {
   G.shake = 8; G.flash = 1; G.flashColor = '#ff345d';
   if (strength > 40) showBanner(G, `\u2694\uFE0F ANGRIFF! ${n.flag} ${n.name}!`, '#ff345d', 2.5);
   else showBanner(G, `${n.flag} greift an!`, '#ff345d', 1.5);
-  startAttackScene(G, fromKey, strength);
+  // AI only goes nuclear when it really hates you
+  const nuclear = G.hostility[fromKey] >= 85;
+  if (nuclear) addLog(G, `\u2622\uFE0F ${n.flag} setzt ATOMWAFFEN ein!`, 'r');
+  startAttackScene(G, fromKey, strength, nuclear);
 }
 
-function startAttackScene(G, fromKey, strength) {
+function startAttackScene(G, fromKey, strength, nuclear) {
   const from = MAP_POS[fromKey], to = MAP_POS[G.nation];
   const fx = from.x * W, fy = from.y * H, tx = to.x * W, ty = to.y * H;
   const angle = Math.atan2(ty - fy, tx - fx), speed = 200;
@@ -42,9 +53,9 @@ function startAttackScene(G, fromKey, strength) {
       const ex = tx + rnd(-60, 60), ey = ty + rnd(-60, 60);
       G.attackScene.explosions.push({ x: ex, y: ey, life: 1, max: 1, size: rnd(30, 80), color: '#ff345d' });
       burst(G, ex, ey, '#ff345d', 15, 1.5); burst(G, ex, ey, '#ffb000', 10);
-      if (strength > 30) spawnMushroom(G, ex, ey, '#ff345d', 0.8);
+      if (nuclear) spawnMushroom(G, ex, ey, '#ff345d', 0.8);
       else { playBoom(0.4); spawnShockwave(G, ex, ey, '#ff345d', 80); }
-      if (strength > 30) { G.nukeCount++; if (G.nukeCount >= 3 && !G.nuclearWinter) triggerNuclearWinter(G); }
+      if (nuclear && i === 0) registerNuke(G);
       G.shake = Math.max(G.shake, 12); G.flash = 0.8; G.flashColor = '#ff345d';
     });
   }
@@ -68,7 +79,6 @@ function resolveAttack(G, fromKey, strength) {
     }
     G.shake = 15; G.flash = 1; G.flashColor = '#ff345d'; playNuke(0.6);
     if (damage > 30) G.screenCrack = { life: 3 };
-    if (damage > 30) { G.nukeCount++; if (G.nukeCount >= 3 && !G.nuclearWinter) triggerNuclearWinter(G); }
   } else {
     addLog(G, `\u{1F6E1}\uFE0F ${n.flag} Angriff abgewehrt!`, 'g');
     G.hostility[fromKey] = Math.max(0, G.hostility[fromKey] - 5);
@@ -143,7 +153,7 @@ export function counterAttack(G, targetKey) {
       G.attackScene.explosions.push({ x: ex, y: ey, life: 1, max: 1, size: rnd(25, 60), color: '#a855f7' });
       burst(G, ex, ey, '#a855f7', 15, 1.5); burst(G, ex, ey, '#ffb000', 10);
       spawnMushroom(G, ex, ey, '#a855f7', 0.9);
-      G.nukeCount++; if (G.nukeCount >= 3 && !G.nuclearWinter) triggerNuclearWinter(G);
+      if (i === 0) registerNuke(G);
       spawnEMP(G, ex, ey);
       G.shake = Math.max(G.shake, 10); G.flash = 0.7; G.flashColor = '#a855f7';
     });
@@ -154,7 +164,6 @@ export function counterAttack(G, targetKey) {
       const idx = Math.floor(Math.random() * ai.buildings.length); const b = ai.buildings[idx];
       burst(G, b.x, b.y, '#ff345d', 20, 1.5); floatText(G, b.x, b.y - 25, 'BOOM!', '#ff345d', 20);
       spawnMushroom(G, b.x, b.y, '#a855f7', 1);
-      G.nukeCount++; if (G.nukeCount >= 3 && !G.nuclearWinter) triggerNuclearWinter(G);
       addLog(G, `\u{1F4A5} ${BLDS[b.type].label} von ${n.flag} zerst\u00f6rt!`, 'p'); ai.buildings.splice(idx, 1);
       if (b.type === 'milbase') ai.mil = Math.max(0, ai.mil - 3 * b.level);
       if (b.type === 'defense') ai.defense = Math.max(0, ai.defense - 5 * b.level);

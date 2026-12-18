@@ -57,7 +57,7 @@ npm run build
 | `X` | **Spionage-Modus** — Spionagemission gegen eine Nation starten |
 | `U` | **Upgrade-Modus** — Gebäude auf Level 3 verbessern |
 | `M` | **Musik** an/aus schalten |
-| `R` | **Neustart** — Zurück zur Nationenauswahl |
+| `R` | **Neustart** — Zurück zur Nationenauswahl (im laufenden Spiel 2× drücken) |
 
 ### Maussteuerung
 
@@ -99,7 +99,7 @@ Alle Gebäude können auf **maximal Level 3** aufgerüstet werden. Upgrade-Koste
 | **Europa** | 🇪🇺 | Diplomatisch | Wirtschaft, Diplomatie (Mil 6, Eco 9, Tech 8) | USA, Ukraine |
 | **Russland** | 🇷🇺 | Aggressiv | Atomwaffen, rohe Gewalt (Mil 8, Eco 4, Tech 5) | China |
 | **China** | 🇨🇳 | Expansiv | Produktion, Cyber-Krieg (Mil 7, Eco 8, Tech 7) | Russland |
-| **Ukraine** | 🇪🇦 | Defensiv | Widerstand, Verteidigung (Mil 5, Eco 3, Tech 5) | EU, USA |
+| **Ukraine** | 🇺🇦 | Defensiv | Widerstand, Verteidigung (Mil 5, Eco 3, Tech 5) | EU, USA |
 
 Jede Nation hat unterschiedliche Startwerte für Militär, Wirtschaft und Technologie, sowie eine einzigartige KI-Persönlichkeit, die ihre Bau- und Verhaltensstrategie bestimmt.
 
@@ -115,7 +115,8 @@ Jede Nation hat unterschiedliche Startwerte für Militär, Wirtschaft und Techno
 - **Schadensberechnung:** Schaden = max(0, Stärke - Verteidigung × 1.5)
   - Schaden > 0: Geldverlust = Schaden × 8, Militärverlust = Schaden × 0.3
   - Schaden > 20: Zufälliges Gebäude wird zerstört
-  - Schaden > 30: Bildschirm-Riss-Effekt + Nuklearzähler steigt
+  - Schaden > 30: Bildschirm-Riss-Effekt
+- **Atomschlag:** Nur bei Feindseligkeit ≥ 85 setzt die KI Atomwaffen ein (Pilzwolken, +1 Nuklearzähler pro Angriff)
   - Schaden = 0: Angriff abgewehrt, Feindseligkeit -5
 
 ### Spieler-Angriff (K-Taste)
@@ -126,7 +127,8 @@ Jede Nation hat unterschiedliche Startwerte für Militär, Wirtschaft und Techno
 - +15 Feindseligkeit beim Ziel pro Angriff
 - Zerstört ein zufälliges KI-Gebäude bei Treffer
 - **Kettenreaktion:** Ziele-Alliierte werden wütend (+10), eigene Alliierte profitieren (-5)
-- Jeder Angriff erhöht den globalen Nuklearzähler
+- Jeder Angriff ist ein Atomschlag und erhöht den globalen Nuklearzähler um **1** (egal wie viele Raketen)
+- Vor dem Angriff, der den Nuklearwinter auslösen würde, erscheint eine Warnung
 
 ### Automatischer Gegenangriff
 
@@ -179,7 +181,7 @@ Das Spionage-System wird durch den Bau von Spionage-HQs freigeschaltet (Taste `6
 | Wahrscheinlichkeit | Ergebnis | Effekt |
 |-------------------|----------|--------|
 | 0–35% | **Sabotage** | Zerstört zufälliges KI-Gebäude; +10 Feindseligkeit; KI verliert Stats |
-| 35–60% | **Intel sammeln** | Zeigt KI-Stats (Mil, Def, Off, Geld, Tech, Gebäude); -8×Spionpower Feindseligkeit |
+| 35–60% | **Intel sammeln** | Zeigt KI-Stats (Mil, Def, Off, Geld, Tech, Gebäude); -(6 + 2×Spionpower) Feindseligkeit, max. -16 |
 | 60–80% | **Geld stehlen** | Erhalte 30 + Spionpower×20 + Zufall(0,40)$; -5 Feindseligkeit |
 | 80–100% | **Erwischt!** | +15 Feindseligkeit; "SPION ERWISCHT!" Banner; Sirenen-Sound |
 
@@ -187,12 +189,11 @@ Das Spionage-System wird durch den Bau von Spionage-HQs freigeschaltet (Taste `6
 
 ## ☢️ Nuklearwinter
 
-Wenn **3 Atomwaffen** weltweit abgefeuert wurden, bricht der Nuklearwinter aus. Dies ist **irreversibel** und dauert bis zum Spielende an.
+Wenn **3 Atomschläge** weltweit ausgeführt wurden (ein Angriff = ein Schlag), bricht der Nuklearwinter aus. Dies ist **irreversibel** und dauert bis zum Spielende an.
 
 ### Auswirkungen
 
 - Einkommen wird um **30% reduziert** (Multiplikator 0.7)
-- Einkommen decayt weiter (×0.97 pro Frame)
 - Alle Feindseligkeiten steigen um **+1/s**
 - DEFCON ist permanent auf **1** (ATOMKRIEG) eingefroren
 - Visuell: Schneesturm (250 Partikel), blauer Nebel, Frost-Vignette
