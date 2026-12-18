@@ -2,7 +2,10 @@
 import { NATIONS, BLDS, MAP_POS, ALLY_MAP, WIN_ROUNDS, WIN_ALLIES } from './data.js';
 import { createState, selectNation } from './state.js';
 import { burst, floatText, addLog, processScheduledEvents, sumLevels } from './helpers.js';
-import { spawnShockwave, spawnEMP, showBanner, calcDefcon, updateDefconDisplay, drawScreenCrack } from './effects.js';
+import { spawnShockwave, spawnEMP, showBanner, calcDefcon, updateDefconDisplay, drawScreenCrack, drawScanlines, drawBanner } from './effects.js';
+import { updateCamera, applyCamera, screenToWorld, skipCinematic, victoryTour, defeatSequence, updateEndSequences, cineEnd, camHome } from './camera.js';
+import { updateFx, drawWorldFx, drawScreenFx, drawGlitch, addRuin } from './fx.js';
+import { news, updateNews } from './news.js';
 import { updateAI, removeAIBuilding } from './ai.js';
 import { drawTitleScreen, drawCountrySelect, drawWorldMap, drawGameOver, drawVictory, menuNationAt } from './renderer.js';
 import { launchAttack, counterAttack, aiVsAiAttack, setDimensions } from './combat.js';
@@ -108,6 +111,8 @@ function executeSpyMission(G, targetKey) {
       burst(G, b.x, b.y, '#ff2bd6', 25, 1.5);
       burst(G, b.x, b.y, '#ffffff', 10, 0.8);
       floatText(G, b.x, b.y - 25, `\u{1F4A5} SABOTAGE!`, '#ff2bd6', 18);
+      G.glitch = 0.7; addRuin(G, b.x, b.y);
+      news(G, `Mysteri\u00f6se Explosion in ${n.flag} ${n.name}: ${spec.label} zerst\u00f6rt`);
       spawnShockwave(G, b.x, b.y, '#ff2bd6', 80);
       addLog(G, `\u{1F575}\uFE0F Sabotage! ${n.flag} ${spec.label} zerst\u00f6rt!`, 'p');
       G.hostility[targetKey] = Math.min(100, G.hostility[targetKey] + 10);
@@ -148,6 +153,7 @@ function executeSpyMission(G, targetKey) {
     burst(G, px, py, '#ff345d', 15, 1);
     addLog(G, `\u{1F575}\uFE0F Spion entdeckt! ${n.flag} ist w\u00fctend! (+15)`, 'r');
     showBanner(G, `\u{1F6A8} SPION ERWISCHT! ${n.flag}`, '#ff345d', 2);
+    news(G, `Spionageskandal: ${n.flag} ${n.name} enttarnt Agenten aus ${NATIONS[G.nation].flag}`);
     playSiren();
   }
 }
@@ -213,6 +219,7 @@ function updateGame(dt) {
       addLog(G, `\u{1F494} ${NATIONS[a].flag} ${NATIONS[a].name} bricht das B\u00fcndnis!`, 'r');
       playSiren(); G.shake = 5; G.flash = 0.5; G.flashColor = '#ff345d';
       showBanner(G, `\u{1F494} VERRAT! ${NATIONS[a].flag} bricht B\u00fcndnis!`, '#ff345d', 3);
+      news(G, `${NATIONS[a].flag} ${NATIONS[a].name} k\u00fcndigt das B\u00fcndnis mit ${NATIONS[G.nation].flag}`);
       spawnEMP(G, MAP_POS[a].x * W, MAP_POS[a].y * H);
     }
   }
@@ -223,6 +230,7 @@ function updateGame(dt) {
       addLog(G, `\u{1F91D} ${NATIONS[k].flag} ${NATIONS[k].name} ist jetzt VERB\u00dcNDET!`, 'g');
       playBuild(); G.flash = 0.3; G.flashColor = '#00ff9d';
       showBanner(G, `\u{1F91D} FRIEDEN! ${NATIONS[k].flag} verb\u00fcndet!`, '#00ff9d', 3);
+      news(G, `Historisch: ${NATIONS[k].flag} ${NATIONS[k].name} und ${NATIONS[G.nation].flag} schlie\u00dfen B\u00fcndnis`, false);
       spawnShockwave(G, MAP_POS[k].x * W, MAP_POS[k].y * H, '#00ff9d', 120);
     }
   }
@@ -292,6 +300,8 @@ function updateGame(dt) {
   for (let i = G.particles.length - 1; i >= 0; i--) { const p = G.particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.97; p.vy *= 0.97; p.life -= dt; if (p.life <= 0) G.particles.splice(i, 1); }
   for (let i = G.texts.length - 1; i >= 0; i--) { G.texts[i].y -= 35 * dt; G.texts[i].life -= dt; if (G.texts[i].life <= 0) G.texts.splice(i, 1); }
 
+  updateFx(G, dt);
+
   G.shake = Math.max(0, G.shake - 25 * dt);
   G.flash = Math.max(0, G.flash - 2 * dt);
 
@@ -299,6 +309,8 @@ function updateGame(dt) {
   if (G.money < -100) {
     G.mode = 'gameover';
     arcadeFinish(G);
+    defeatSequence(G, W, H);
+    news(G, `${NATIONS[G.nation].flag} ${NATIONS[G.nation].name} ist zusammengebrochen`);
     addLog(G, '\u{1F4A5} Nation zusammengebrochen!', 'r');
     showBanner(G, '\u{1F480} NATION GEFALLEN!', '#ff345d', 5);
   }
@@ -308,6 +320,8 @@ function updateGame(dt) {
     G.won = true;
     G.mode = 'victory';
     arcadeFinish(G);
+    victoryTour(G, W, H);
+    news(G, `${NATIONS[G.nation].flag} ${NATIONS[G.nation].name} vereint die Welt!`);
     addLog(G, `\u{1F389} WELTHERRSCHAFT! ${G.allies.length + 1}/5 Nationen verb\u00fcndet!`, 'g');
     showBanner(G, '\u{1F389} SIEG! WELTHERRSCHAFT!', '#00ff9d', 5);
     playVictorySound();
@@ -483,9 +497,28 @@ function draw() {
   if (G.shake > 0) cx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
   if (G.mode === 'title') drawTitleScreen(cx, G, W, H);
   else if (G.mode === 'menu') drawCountrySelect(cx, G, W, H);
-  else if (G.mode === 'playing') drawWorldMap(cx, G, W, H, canBuild);
-  else if (G.mode === 'gameover') { drawWorldMap(cx, G, W, H, canBuild); drawGameOver(cx, G, W, H); }
-  else if (G.mode === 'victory') { drawWorldMap(cx, G, W, H, canBuild); drawVictory(cx, G, W, H); }
+  else {
+    // Map layer through the camera (zoom/pan); desaturated just before a nuclear impact
+    cx.save();
+    applyCamera(cx, G, W, H);
+    drawWorldMap(cx, G, W, H, canBuild);
+    drawWorldFx(cx, G, W, H);
+    cx.restore();
+    // Just before a nuclear impact the colours drain (cheap blend instead of a canvas filter)
+    if (G.cine.desat > 0.01) {
+      cx.save();
+      cx.globalCompositeOperation = 'saturation'; cx.globalAlpha = 0.85 * G.cine.desat;
+      cx.fillStyle = '#808080'; cx.fillRect(0, 0, W, H);
+      cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 0.2 * G.cine.desat;
+      cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
+      cx.restore();
+    }
+    drawScanlines(cx, W, H);
+    if (!G.cine.active) drawBanner(cx, G, W, H); // during a cinematic the caption says it
+    drawScreenFx(cx, G, W, H);
+    if (G.mode === 'gameover' && G.endReveal) drawGameOver(cx, G, W, H);
+    if (G.mode === 'victory' && G.endReveal) drawVictory(cx, G, W, H);
+  }
   cx.restore();
 
   // Screen crack overlay
@@ -501,6 +534,8 @@ function draw() {
     const pulse = Math.sin(Date.now() * 0.002) * 0.5 + 0.5;
     cx.save(); cx.fillStyle = `rgba(136,204,255,${pulse * 0.04})`; cx.fillRect(0, 0, W, H); cx.restore();
   }
+
+  drawGlitch(cx, cv, G, W, H);
 
   if (G.paused && G.mode === 'playing') drawPauseOverlay();
 
@@ -570,17 +605,26 @@ function cancelModes() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true, ' (Fenster verlassen)'); });
 
 // ====== INPUT ======
-cv.addEventListener('mousemove', e => { G.mouseX = e.clientX; G.mouseY = e.clientY; });
+cv.addEventListener('mousemove', e => { [G.mouseX, G.mouseY] = screenToWorld(G, e.clientX, e.clientY, W, H); });
+
+// End sequences (victory tour, lights out) can be skipped
+function revealEnd() {
+  if (G.endReveal) return false;
+  G.endReveal = true; cineEnd(G); camHome(G, 0.4);
+  return true;
+}
 
 cv.addEventListener('click', e => {
   initAudio();
+  const [wx, wy] = screenToWorld(G, e.clientX, e.clientY, W, H);
+  if (revealEnd()) return;
   // Title screen: any click transitions to menu
   if (G.mode === 'title') {
     G.mode = 'menu';
     return;
   }
   if (G.mode === 'menu') {
-    const k = menuNationAt(W, H, e.clientX, e.clientY);
+    const k = menuNationAt(W, H, wx, wy);
     if (k) {
       selectNation(G, k);
       arcadeStart(G);
@@ -596,11 +640,12 @@ cv.addEventListener('click', e => {
   if (G.mode === 'playing') {
     if (G.nukeConfirm) return;
     if (G.paused) { setPaused(false); return; }
+    if (skipCinematic(G)) return;
     // Nuclear target mode
     if (G.nukeMode) {
       for (const k of G.enemyNations) {
         const pos = MAP_POS[k]; const px = pos.x * W, py = pos.y * H;
-        if (Math.hypot(e.clientX - px, e.clientY - py) < 40) {
+        if (Math.hypot(wx - px, wy - py) < 40) {
           if (G.allies.includes(k)) { addLog(G, `${NATIONS[k].flag} Verb\u00fcndete kannst du nicht angreifen!`, 'y'); playAlert(); return; }
           openNukeConfirm(k); return;
         }
@@ -609,7 +654,7 @@ cv.addEventListener('click', e => {
     }
     // Upgrade mode
     if (G.selected === '__upgrade') {
-      upgradePlayerBuilding(e.clientX, e.clientY);
+      upgradePlayerBuilding(wx, wy);
       G.selected = 'factory';
       return;
     }
@@ -617,7 +662,7 @@ cv.addEventListener('click', e => {
     if (G.diplomacyMode) {
       for (const k of G.enemyNations) {
         const pos = MAP_POS[k]; const px = pos.x * W, py = pos.y * H;
-        if (Math.hypot(e.clientX - px, e.clientY - py) < 40) {
+        if (Math.hypot(wx - px, wy - py) < 40) {
           G.diplomacyMode = false;
           if (k === G.nation) return;
           // Diplomacy cooldown check
@@ -671,7 +716,7 @@ cv.addEventListener('click', e => {
     if (G.spyMode) {
       for (const k of G.enemyNations) {
         const pos = MAP_POS[k]; const px = pos.x * W, py = pos.y * H;
-        if (Math.hypot(e.clientX - px, e.clientY - py) < 40) {
+        if (Math.hypot(wx - px, wy - py) < 40) {
           G.spyMode = false; executeSpyMission(G, k); return;
         }
       }
@@ -681,7 +726,7 @@ cv.addEventListener('click', e => {
     if (G.attackMode) {
       for (const k of G.enemyNations) {
         const pos = MAP_POS[k]; const px = pos.x * W, py = pos.y * H;
-        if (Math.hypot(e.clientX - px, e.clientY - py) < 40) {
+        if (Math.hypot(wx - px, wy - py) < 40) {
           if (G.allies.includes(k)) { addLog(G, `${NATIONS[k].flag} Verb\u00fcndete kannst du nicht angreifen!`, 'y'); G.attackMode = false; return; }
           G.attackMode = false; counterAttack(G, k); return;
         }
@@ -689,7 +734,7 @@ cv.addEventListener('click', e => {
       addLog(G, 'Klicke auf einen Feind! (K=Abbruch)', 'y'); return;
     }
     // Normal building
-    if (canBuild(G.selected, e.clientX, e.clientY)) build(G.selected, e.clientX, e.clientY);
+    if (canBuild(G.selected, wx, wy)) build(G.selected, wx, wy);
   }
 });
 
@@ -736,7 +781,9 @@ addEventListener('keydown', e => {
     G = createState();
     return;
   }
+  if (e.key === 'Escape' && revealEnd()) return;
   if (G.mode !== 'playing') return;
+  if (e.key === 'Escape' && !G.paused && skipCinematic(G)) return;
   if (e.key === 'p' || e.key === 'P') { setPaused(!G.paused); return; }
   if (e.key === 'Escape') {
     if (G.paused) setPaused(false);
@@ -852,10 +899,18 @@ cv.addEventListener('click', () => { initAudio(); startMusic(G); }, { once: true
 addEventListener('keydown', () => { initAudio(); startMusic(G); }, { once: true });
 
 // ====== GAME LOOP ======
+// Debug access for testing in the browser console: only with ?debug in the URL
+if (new URLSearchParams(location.search).has('debug')) {
+  window.__neon = { get G() { return G; }, get W() { return W; }, get H() { return H; }, counterAttack: (k, n) => counterAttack(G, k, n), launchAttack: k => launchAttack(G, k) };
+}
+
 function loop(t = 0) {
   const dt = Math.min(0.033, (t - G.lastT) / 1000 || 0);
   G.lastT = t;
   updateGame(dt);
+  if (!G.paused && !G.nukeConfirm) { updateCamera(G, dt, W, H); updateEndSequences(G, dt); }
+  updateNews(G, dt);
+  document.body.classList.toggle('cine', G.cine.active);
   draw();
   requestAnimationFrame(loop);
 }

@@ -78,6 +78,7 @@ Das Spiel läuft unter Vite, Laragon (`neoncommand.test`) und als gebauter Ordne
 | `M` | **Musik** an/aus schalten |
 | `F` | **Vollbild** an/aus (auch per Button oben in der Mitte, auch in der Spielhalle) |
 | `P` / `Esc` | **Pause** an/aus (Klick setzt fort; `Esc` bricht zuerst einen offenen Modus ab; pausiert automatisch beim Tab-Wechsel) |
+| `Esc` / Klick | **Kamerafahrt überspringen** (Atomschlag, Sieg, Untergang) |
 | `R` | **Neustart** — Zurück zur Nationenauswahl (im laufenden Spiel 2× drücken) |
 
 ### Maussteuerung
@@ -382,6 +383,27 @@ Jede Nation hat eine einzigartige Persönlichkeit, die ihre Strategie bestimmt:
 - **Rote/Blau-Puls:** Bei DEFCON 1–2 / Nuklearwinter
 - **Geister-Vorschau:** Halbtransparentes Gebäude am Mauszeiger
 - **Schwebetext:** Schadenszahlen und Statusnachrichten
+- **Glitch:** Bild zerreißt kurz bei EMP und Sabotage
+- **Krater:** Jeder Atomschlag hinterlässt einen glühenden, rauchenden Krater
+- **Rauchsäulen:** Über zerstörten Gebäuden steigt eine Weile Rauch auf
+- **Asche:** Im Nuklearwinter rieseln Asche und Glut über die Karte
+- **Abfangraketen:** Abwehrsysteme schießen anfliegende Raketen sichtbar in der Luft ab (rein optisch, der Schaden folgt der Kampfformel)
+- **Nachrichtenticker:** Unten laufen Schlagzeilen zu Angriffen, Bündnissen, Spionage und der Weltlage
+
+### Kamera und Kinomomente
+
+Die Kamera zoomt und schwenkt nur die Karte; HUD, Log und Bauleiste bleiben stehen. Klicks werden auf die Kamera umgerechnet.
+
+| Moment | Ablauf |
+|--------|--------|
+| Atomschlag (eigener oder KI) | Kinobalken, Untertitel, Kamera fährt zum Abschuss, folgt der Rakete in Zeitlupe, Farben verblassen kurz vor dem Einschlag, weißer Blitz, harter Zoom, Druckwelle über die ganze Karte lässt die Nationen aufleuchten, orange Tönung, Kamera zieht zurück |
+| Normaler Angriff | Kamera fährt kurz mit der Rakete mit (KI-Angriffe nur ab Stärke 40) |
+| Sieg | Kamera fliegt über dich und alle Verbündeten, dann der Siegbildschirm |
+| Untergang | Zoom auf dein Land, die Gebäude gehen nacheinander aus |
+| DEFCON 1 | Kamera „atmet“ langsam, rote Ränder pulsieren |
+
+Code: `src/geo/camera.js` (Kamera, Kino, Sieg- und Untergangsfahrt), `src/geo/fx.js` (Krater, Rauch, Asche, Abfangraketen, Glitch, Kinobalken), `src/geo/news.js` (Ticker).
+Zum Testen im Browser: `?debug` an die Adresse hängen, dann gibt es `window.__neon` (Spielstand, Angriffe auslösen).
 
 ---
 
@@ -405,6 +427,11 @@ neoncommand/
     │   ├── ai.js           # KI-Verhalten, Baustrategie, KI-Zustand
     │   ├── combat.js       # Angriffe, Atomschläge, Nuklearwinter
     │   ├── effects.js      # Pilzwolken, Schockwellen, EMP, Banner, DEFCON
+    │   ├── camera.js       # Kamera (Zoom/Schwenk), Kinomomente, Sieg- und Untergangsfahrt
+    │   ├── fx.js           # Krater, Rauchsäulen, Asche, Abfangraketen, Glitch, Kinobalken
+    │   ├── news.js         # Nachrichtenticker
+    │   ├── balance.js      # Kampf- und Militärwerte
+    │   ├── arcade.js       # Anbindung an die Web-Spielhalle
     │   ├── renderer.js     # Canvas: Titel, Auswahl, Weltkarte, Wetter
     │   ├── ui.js           # HUD, Intel-Panel, Bauleiste
     │   ├── audio.js        # Web Audio API + MP3-Musiksystem

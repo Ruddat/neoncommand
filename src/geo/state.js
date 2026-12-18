@@ -1,9 +1,13 @@
 // ====== GAME STATE ======
 import { NATIONS, ALLY_MAP } from './data.js';
 import { createAIState } from './ai.js';
+import { createCamera, createCine } from './camera.js';
 
 export function createState() {
   return {
+    cam: createCamera(), cine: createCine(), endReveal: true, blackout: null,
+    craters: [], ruins: [], interceptors: [], glow: {}, tint: null, glitch: 0, ash: [],
+    news: [], newsDirty: true, newsX: 0,
     mode: 'title',
     nation: null,
     lastT: 0,

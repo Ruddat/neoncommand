@@ -30,6 +30,7 @@ export function spawnShockwave(G, x, y, color = '#ff345d', maxR = 150) {
 // ====== EMP LIGHTNING ======
 export function spawnEMP(G, x, y) {
   G.empFlashes.push({ x, y, life: 0.6, max: 0.6 });
+  G.glitch = Math.max(G.glitch || 0, 0.6);
   playEMPSound();
   G.flash = 0.8;
   G.flashColor = '#ffffff';

@@ -63,7 +63,7 @@
 
     /* ====== EVENT LOG (bottom-left) ====== */
     .log{
-      position:fixed;bottom:70px;left:10px;
+      position:fixed;bottom:calc(var(--bar-h,64px) + 42px);left:10px;
       padding:10px 14px;
       background:linear-gradient(135deg,rgba(4,7,20,.93),rgba(8,12,28,.9));
       border:1px solid rgba(0,217,255,.12);
@@ -80,8 +80,9 @@
 
     /* ====== BUILD BAR (bottom-center) ====== */
     .build-bar{
-      position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
-      display:flex;gap:5px;pointer-events:auto;
+      position:fixed;bottom:30px;left:50%;transform:translateX(-50%);
+      display:flex;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:center;
+      width:max-content;max-width:calc(100vw - 16px);
       padding:8px 10px;
       background:linear-gradient(0deg,rgba(4,7,20,.94),rgba(10,14,30,.92));
       border:1px solid rgba(0,217,255,.18);
@@ -90,11 +91,11 @@
       backdrop-filter:blur(12px);
     }
     .bb{
-      padding:8px 14px;
+      padding:clamp(6px,.8vw,11px) clamp(6px,.7vw,12px);
       background:linear-gradient(180deg,rgba(15,20,40,.9),rgba(8,12,28,.95));
       border:1px solid rgba(0,217,255,.15);
       border-radius:8px;
-      font-size:10px;text-align:center;min-width:86px;cursor:pointer;
+      font-size:13px;text-align:center;min-width:clamp(54px,5.6vw,104px);cursor:pointer;
       transition:all .2s ease;
       position:relative;overflow:hidden;
     }
@@ -116,9 +117,9 @@
       background:linear-gradient(180deg,rgba(0,217,255,.12),rgba(0,217,255,.06));
     }
     .bb.active::before{opacity:1}
-    .bb .k{font-weight:900;color:#00d9ff;font-size:14px;font-family:'Orbitron',sans-serif}
-    .bb .n{color:#ccc;margin-top:2px;font-size:10px}
-    .bb .c{color:#ffb000;font-size:9px;margin-top:1px}
+    .bb .k{font-weight:900;color:#00d9ff;font-size:clamp(14px,1.5vw,21px);font-family:'Orbitron',sans-serif}
+    .bb .n{color:#ccc;margin-top:3px;font-size:clamp(10px,1vw,14px);font-weight:600;white-space:nowrap}
+    .bb .c{color:#ffb000;font-size:clamp(10px,.95vw,13px);margin-top:2px;font-weight:600}
 
     /* ====== ANIMATIONS ====== */
     @keyframes neonPulse{
@@ -168,6 +169,18 @@
     }
     .hud{animation:neonPulse 4s ease-in-out infinite}
     .intel{animation:intelPulse 5s ease-in-out infinite}
+    /* Cinematic camera: panels step back */
+    .build-bar,.log,.intel{transition:opacity .4s}
+    body.cine .build-bar,body.cine .log,body.cine .intel{opacity:.12}
+    /* News ticker */
+    .ticker{position:fixed;left:0;right:0;bottom:0;height:22px;overflow:hidden;white-space:nowrap;pointer-events:none;
+      background:linear-gradient(90deg,rgba(40,0,10,.92),rgba(4,7,20,.92) 18%);border-top:1px solid rgba(255,52,93,.45);
+      font:600 12px/22px Arial,sans-serif;color:#cfe9ff;z-index:5}
+    .ticker[hidden]{display:none}
+    .ticker-track{display:inline-block;will-change:transform}
+    .tk-item{padding:0 34px 0 0}
+    .tk-item b{color:#fff;background:#ff345d;padding:1px 6px;margin-right:6px;border-radius:2px;letter-spacing:.08em;font-size:10px}
+    .tk-item i{font-style:normal;color:#04121c;background:#00d9ff;padding:1px 6px;margin-right:6px;border-radius:2px;letter-spacing:.08em;font-size:10px}
   </style>
 </head>
 <body>
@@ -178,6 +191,7 @@
   <div id="defcon" class="defcon"></div>
   <div id="log" class="log"></div>
   <div id="buildbar" class="build-bar"></div>
+  <div id="ticker" class="ticker" hidden><div class="ticker-track"></div></div>
   <button id="fsbtn" class="fs-btn" type="button" title="Vollbild an/aus (F)" hidden>&#x26F6; Vollbild [F]</button>
 </div>
 <div id="nukeconfirm" class="nuke-confirm" hidden></div>

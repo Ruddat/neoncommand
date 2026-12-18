@@ -1,10 +1,8 @@
 // ====== RENDERER ======
 import { NATIONS, BLDS, MAP_POS } from './data.js';
 import { rnd, asset } from './helpers.js';
-import {
-  drawMushroomCloud, drawShockwave, drawEMP, drawBanner,
-  drawScanlines,
-} from './effects.js';
+import { drawGround } from './fx.js';
+import { drawMushroomCloud, drawShockwave, drawEMP } from './effects.js';
 
 // ====== TITLE SCREEN IMAGE ======
 let titleImg = null;
@@ -468,6 +466,9 @@ export function drawWorldMap(cx, G, W, H, canBuild) {
   drawContinent(cx, W, H, 0.52, 0.35, 0.08, 0.1, '#1a2744');
   cx.restore();
 
+  // Craters stay on the ground, under everything else
+  drawGround(cx, G);
+
   if (G.nation) {
     // AI build zones
     for (const k of G.enemyNations) {
@@ -493,7 +494,9 @@ export function drawWorldMap(cx, G, W, H, canBuild) {
       }
     }
     // Player buildings
-    for (const b of G.buildings) drawBuilding(cx, b, 1, NATIONS[G.nation].color);
+    // Defeat: the lights go out one building after another
+    const dark = G.blackout ? G.blackout.dark : 0;
+    G.buildings.forEach((b, i) => drawBuilding(cx, b, i < dark ? 0.22 : 1, i < dark ? '#333344' : NATIONS[G.nation].color));
     // AI build animations
     for (const a of G.aiBuildAnims) {
       const progress = a.timer / a.duration;
@@ -667,6 +670,7 @@ export function drawWorldMap(cx, G, W, H, canBuild) {
   if (G.flash > 0) { cx.fillStyle = G.flashColor + '22'; cx.fillRect(0, 0, W, H); }
   if (G.attackScene) {
     for (const m of G.attackScene.missiles || []) {
+      if (m.dead) continue; // shot down by an interceptor
       const mc = m.color || '#ff345d';
       cx.save(); cx.shadowColor = mc; cx.shadowBlur = 20; cx.fillStyle = mc;
       const angle = Math.atan2(m.vy, m.vx); cx.translate(m.x, m.y); cx.rotate(angle);
@@ -750,8 +754,7 @@ export function drawWorldMap(cx, G, W, H, canBuild) {
     cx.restore();
   }
 
-  drawScanlines(cx, W, H);
-  drawBanner(cx, G, W, H);
+  // Scanlines and banner are screen overlays: drawn by game.js outside the camera
 
   // ====== WEATHER OVERLAY ======
   drawWeather(cx, G);

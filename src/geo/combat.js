@@ -6,6 +6,9 @@ import { spawnMushroom, spawnShockwave, spawnEMP, spawnSmoke, showBanner } from 
 import { playBoom, playNuke, playNukeAlarm, playSiren, playBuild, playAlert, playNuclearWinter } from './audio.js';
 import { removeAIBuilding } from './ai.js';
 import { attackStrength, playerDefensePower, attackMoneyLoss } from './balance.js';
+import { nukeCinematic, nukeImpact, camSequence, camBusy } from './camera.js';
+import { addRuin, launchInterceptors } from './fx.js';
+import { news } from './news.js';
 
 // ====== NUKE COUNTER ======
 // One nuclear strike counts once, no matter how many missiles it has.
@@ -21,12 +24,13 @@ export function launchAttack(G, fromKey) {
   const strength = attackStrength(ai ? ai.mil : n.mil * 2, G.turn, rnd(5, 15));
   G.threats.push({ from: fromKey, strength, timer: 0, duration: 3 + Math.random() * 2 });
   addLog(G, `${n.flag} ${n.name} greift an! St\u00e4rke: ${strength}`, 'r'); playSiren();
+  news(G, `${n.flag} ${n.name} greift ${NATIONS[G.nation].flag} ${NATIONS[G.nation].name} an!`);
   G.shake = 8; G.flash = 1; G.flashColor = '#ff345d';
   if (strength > 40) showBanner(G, `\u2694\uFE0F ANGRIFF! ${n.flag} ${n.name}!`, '#ff345d', 2.5);
   else showBanner(G, `${n.flag} greift an!`, '#ff345d', 1.5);
   // AI only goes nuclear when it really hates you
   const nuclear = G.hostility[fromKey] >= 85;
-  if (nuclear) { addLog(G, `\u2622\uFE0F ${n.flag} setzt ATOMWAFFEN ein!`, 'r'); playNukeAlarm(); }
+  if (nuclear) { addLog(G, `\u2622\uFE0F ${n.flag} setzt ATOMWAFFEN ein!`, 'r'); playNukeAlarm(); news(G, `\u2622 ${n.flag} ${n.name} setzt Atomwaffen ein!`); }
   startAttackScene(G, fromKey, strength, nuclear);
 }
 
@@ -46,18 +50,36 @@ function startAttackScene(G, fromKey, strength, nuclear) {
   G.attackScene = { missiles, explosions: [] }; G.sceneTimer = 4;
   const timeToTarget = Math.hypot(tx - fx, ty - fy) / speed;
 
+  // Defense shoots some missiles down in the air (the damage formula already counts defense)
+  const def = playerDefensePower(G);
+  let shoot = strength - def > 0 ? Math.min(count - 1, Math.floor(count * Math.min(0.7, def / Math.max(1, strength)))) : count;
+  if (nuclear) shoot = Math.min(shoot, count - 1);
+  scheduleEvent(G, timeToTarget * 0.3, () => launchInterceptors(G, missiles, shoot, W, H));
+
+  if (nuclear) {
+    nukeCinematic(G, { from: { x: fx, y: fy }, lead: missiles[0], flight: timeToTarget, caption: `\u2622 ATOMANGRIFF: ${NATIONS[fromKey].flag} ${NATIONS[fromKey].name}`, color: '#ff345d' });
+  } else if (strength > 40 && !camBusy(G)) {
+    const lead = missiles[0];
+    camSequence(G, [
+      { at: () => ({ x: lead.x, y: lead.y }), zoom: 1.12, move: 0.5, hold: Math.max(0.2, timeToTarget - 0.5) },
+      { at: { x: tx, y: ty }, zoom: 1.18, move: 0.2, hold: 0.5 },
+      { at: null, zoom: 1, move: 0.8, hold: 0 },
+    ]);
+  }
+
   spawnSmoke(G, fx, fy, NATIONS[fromKey].color);
 
   // Schedule explosions (replaces setTimeout)
   for (let i = 0; i < count; i++) {
     scheduleEvent(G, timeToTarget + i * 0.3, () => {
       if (!G.attackScene) return;
+      if (i >= count - shoot) return; // intercepted in the air
       const ex = tx + rnd(-60, 60), ey = ty + rnd(-60, 60);
       G.attackScene.explosions.push({ x: ex, y: ey, life: 1, max: 1, size: rnd(30, 80), color: '#ff345d' });
       burst(G, ex, ey, '#ff345d', 15, 1.5); burst(G, ex, ey, '#ffb000', 10);
       if (nuclear) spawnMushroom(G, ex, ey, '#ff345d', 0.8);
       else { playBoom(0.4); spawnShockwave(G, ex, ey, '#ff345d', 80); }
-      if (nuclear && i === 0) registerNuke(G);
+      if (nuclear && i === 0) { registerNuke(G); nukeImpact(G, ex, ey, W, H); }
       G.shake = Math.max(G.shake, 12); G.flash = 0.8; G.flashColor = '#ff345d';
     });
   }
@@ -78,6 +100,7 @@ function resolveAttack(G, fromKey, strength) {
       const b = G.buildings[idx];
       addLog(G, `\u{1F3DE}\uFE0F ${BLDS[b.type].label} zerst\u00f6rt!`, 'r');
       spawnMushroom(G, b.x, b.y, '#ff345d', 0.6);
+      addRuin(G, b.x, b.y);
       G.buildings.splice(idx, 1);
     }
     G.shake = 15; G.flash = 1; G.flashColor = '#ff345d'; playNuke(0.6);
@@ -111,6 +134,7 @@ function resolveAttack(G, fromKey, strength) {
         const b = removeAIBuilding(ai, Math.floor(Math.random() * ai.buildings.length));
         burst(G, b.x, b.y, '#a855f7', 20, 1.5); floatText(G, b.x, b.y - 25, 'ZERST\u00d6RT!', '#a855f7', 18);
         spawnMushroom(G, b.x, b.y, '#a855f7', 0.7);
+        addRuin(G, b.x, b.y);
         G.aiExplosions.push({ x: b.x, y: b.y, life: 1, max: 1, size: rnd(25, 50) });
         addLog(G, `\u{1F680} Gegenangriff zerst\u00f6rt ${n.flag} ${BLDS[b.type].label}!`, 'p');
       }
@@ -148,17 +172,30 @@ export function counterAttack(G, targetKey, nuclear = false) {
   G.shake = 8; G.flash = 0.6; G.flashColor = col;
   if (nuclear) {
     addLog(G, `\u2622\uFE0F ${pN.flag} ATOMSCHLAG auf ${n.flag} ${n.name}!`, 'r'); playNukeAlarm();
+    news(G, `\u2622 ${pN.flag} ${pN.name} feuert Atomrakete auf ${n.flag} ${n.name}!`);
     showBanner(G, `\u2622\uFE0F ATOMSCHLAG \u2192 ${n.flag} ${n.name}!`, col, 3);
     G.nukeCooldown = NUKE_COOLDOWN;
     G.playerNukes = (G.playerNukes || 0) + 1;
   } else {
     addLog(G, `\u{1F680} ${pN.flag} greift ${n.flag} ${n.name} an! ${count} Raketen!`, 'p'); playSiren();
+    news(G, `Raketenangriff: ${pN.flag} ${pN.name} beschie\u00dft ${n.flag} ${n.name}`);
     showBanner(G, `\u{1F680} ${pN.flag} \u2192 ${n.flag} ${n.name}!`, col, 2);
   }
   spawnSmoke(G, fx, fy, col);
   G.attackCooldown = 5;
 
   const timeToTarget = Math.hypot(tx - fx, ty - fy) / speed;
+
+  if (nuclear) {
+    nukeCinematic(G, { from: { x: fx, y: fy }, lead: missiles[0], flight: timeToTarget, caption: '\u2622 STARTFREIGABE ERTEILT', color: '#ff6a00' });
+  } else if (!camBusy(G)) {
+    const lead = missiles[0];
+    camSequence(G, [
+      { at: () => ({ x: lead.x, y: lead.y }), zoom: 1.18, move: 0.45, hold: Math.max(0.2, timeToTarget - 0.45) },
+      { at: { x: tx, y: ty }, zoom: 1.25, move: 0.2, hold: 0.5 },
+      { at: null, zoom: 1, move: 0.8, hold: 0 },
+    ]);
+  }
 
   for (let i = 0; i < count; i++) {
     scheduleEvent(G, timeToTarget + i * 0.25, () => {
@@ -169,7 +206,7 @@ export function counterAttack(G, targetKey, nuclear = false) {
       if (nuclear) {
         spawnMushroom(G, ex, ey, col, 1.1);
         spawnEMP(G, ex, ey);
-        if (i === 0) { registerNuke(G); G.slowMo = 0.8; G.slowMoFactor = 0.3; }
+        if (i === 0) { registerNuke(G); G.slowMo = 0.8; G.slowMoFactor = 0.3; nukeImpact(G, ex, ey, W, H); }
         G.shake = Math.max(G.shake, 16); G.flash = 1; G.flashColor = '#ffffff';
       } else {
         spawnShockwave(G, ex, ey, col, 70); playBoom(0.3);
@@ -183,6 +220,7 @@ export function counterAttack(G, targetKey, nuclear = false) {
     if (ai && ai.buildings.length > 0) {
       const b = removeAIBuilding(ai, Math.floor(Math.random() * ai.buildings.length));
       burst(G, b.x, b.y, '#ff345d', 20, 1.5); floatText(G, b.x, b.y - 25, 'BOOM!', '#ff345d', 20);
+      addRuin(G, b.x, b.y);
       spawnShockwave(G, b.x, b.y, col, 90);
       addLog(G, `\u{1F4A5} ${BLDS[b.type].label} von ${n.flag} zerst\u00f6rt!`, 'p');
     }
@@ -221,6 +259,7 @@ function resolveNuclearStrike(G, targetKey) {
     const b = removeAIBuilding(ai, Math.floor(Math.random() * ai.buildings.length));
     burst(G, b.x, b.y, '#ff6a00', 25, 1.6);
     spawnMushroom(G, b.x, b.y, '#ff6a00', 0.8);
+    addRuin(G, b.x, b.y, 40);
     destroyed++;
   }
   if (ai) ai.mil = Math.floor(ai.mil * 0.5);
@@ -246,6 +285,7 @@ export function triggerNuclearWinter(G) {
   addLog(G, '\u2744\uFE0F NUKLEARWINTER! Globales Einkommen -30%!', 'r');
   showBanner(G, '\u2744\uFE0F NUKLEARWINTER EINGESETZT!', '#88ccff', 4);
   playNuclearWinter();
+  news(G, 'Nuklearwinter! Asche verdunkelt den Himmel, Einkommen weltweit -30 %');
 }
 
 // ====== AI vs AI COMBAT ======

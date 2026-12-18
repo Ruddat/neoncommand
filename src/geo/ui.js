@@ -136,6 +136,9 @@ export function drawBuildBar(G) {
   html += `<div class="bb" data-action="spy" style="border-color:${spyReady ? '#ff2bd6' : '#333'};opacity:${spyReady ? 1 : 0.35};${spyReady ? 'box-shadow:0 0 10px rgba(255,43,214,.2)' : ''}"><div class="k" style="color:#ff2bd6;text-shadow:0 0 8px rgba(255,43,214,.5)">X</div><div class="n" style="color:#ff2bd6">Spionage</div><div class="c">${(G.spies || 0) > 0 ? G.spies + ' Spione' : 'HQ!'}</div></div>`;
   html += `<div class="bb" data-action="upgrade" style="border-color:#fbbf24;box-shadow:0 0 8px rgba(251,191,36,.15)"><div class="k" style="color:#fbbf24;text-shadow:0 0 8px rgba(251,191,36,.5)">U</div><div class="n" style="color:#fbbf24">Upgrade</div><div class="c">Klick</div></div>`;
   el.innerHTML = html;
+  // The bar can wrap to two rows in narrow windows: the log sits above whatever height it has
+  const h = Math.round(el.getBoundingClientRect().height);
+  if (h !== G._barH) { G._barH = h; document.documentElement.style.setProperty('--bar-h', h + 'px'); }
 }
 
 // Build bar event delegation (replaces window.onclick handlers)
