@@ -57,6 +57,7 @@ export function createState() {
     nukeCooldown: 0,
     nukeConfirm: null,
     playerNukes: 0,
+    paused: false,
     // Spielhalle: a reported run is open, score shown on the end screen
     arcadeRun: false,
     finalScore: null,
@@ -119,6 +120,7 @@ export function selectNation(G, key) {
   G.nukeCooldown = 0;
   G.nukeConfirm = null;
   G.playerNukes = 0;
+  G.paused = false;
   G.screenCrack = null;
   G.attackMode = false;
   G.diplomacyMode = false;

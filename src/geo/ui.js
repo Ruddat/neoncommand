@@ -147,7 +147,7 @@ export function setupBuildBarEvents(getG, addLog, playAlert, actions = {}) {
     const bb = e.target.closest('.bb');
     if (!bb) return;
     const G = getG();
-    if (G.nukeConfirm) return;
+    if (G.nukeConfirm || G.paused) return;
     const action = bb.dataset.action;
     if (action === 'nuke') {
       actions.nuke?.();

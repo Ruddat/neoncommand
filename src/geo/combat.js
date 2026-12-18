@@ -5,6 +5,7 @@ import { rnd, burst, floatText, addLog, scheduleEvent } from './helpers.js';
 import { spawnMushroom, spawnShockwave, spawnEMP, spawnSmoke, showBanner } from './effects.js';
 import { playBoom, playNuke, playSiren, playBuild, playAlert, playNuclearWinter } from './audio.js';
 import { removeAIBuilding } from './ai.js';
+import { attackStrength, playerDefensePower, attackMoneyLoss } from './balance.js';
 
 // ====== NUKE COUNTER ======
 // One nuclear strike counts once, no matter how many missiles it has.
@@ -17,7 +18,7 @@ function registerNuke(G) {
 // ====== AI ATTACK ON PLAYER ======
 export function launchAttack(G, fromKey) {
   const ai = G.ai[fromKey]; const n = NATIONS[fromKey];
-  const strength = Math.floor((ai ? ai.mil : n.mil * 2) * (1 + G.turn * 0.04) + rnd(5, 15));
+  const strength = attackStrength(ai ? ai.mil : n.mil * 2, G.turn, rnd(5, 15));
   G.threats.push({ from: fromKey, strength, timer: 0, duration: 3 + Math.random() * 2 });
   addLog(G, `${n.flag} ${n.name} greift an! St\u00e4rke: ${strength}`, 'r'); playSiren();
   G.shake = 8; G.flash = 1; G.flashColor = '#ff345d';
@@ -65,10 +66,11 @@ function startAttackScene(G, fromKey, strength, nuclear) {
 
 function resolveAttack(G, fromKey, strength) {
   const n = NATIONS[fromKey]; const ai = G.ai[fromKey];
-  const defPower = G.defense;
-  const damage = Math.max(0, strength - defPower * 1.5);
+  // Defense buildings and own military both protect; losses are capped (no one-shot defeat)
+  const damage = Math.max(0, strength - playerDefensePower(G));
   if (damage > 0) {
-    const moneyLoss = Math.floor(damage * 8); const milLoss = Math.floor(damage * 0.3);
+    const moneyLoss = attackMoneyLoss(damage, G.income);
+    const milLoss = Math.floor(Math.min(damage * 0.3, G.mil * 0.4));
     G.money -= moneyLoss; G.mil = Math.max(0, G.mil - milLoss);
     addLog(G, `\u{1F4A5} ${n.flag} Angriff! -${moneyLoss}$ -${milLoss} Mil`, 'r');
     if (damage > 20 && G.buildings.length > 0) {

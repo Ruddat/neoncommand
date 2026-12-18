@@ -111,6 +111,11 @@ function fadeAudio(el, from, to, duration, callback) {
   }, stepTime);
 }
 
+// Pause: stop the music; updateMusic() resumes it once the game runs again
+export function pauseMusic() {
+  if (audioElement && !audioElement.paused) audioElement.pause();
+}
+
 export function updateMusic(G) {
   if (!G.musicPlaying) return;
 

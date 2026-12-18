@@ -77,6 +77,7 @@ Das Spiel läuft unter Vite, Laragon (`neoncommand.test`) und als gebauter Ordne
 | `U` | **Upgrade-Modus** — Gebäude auf Level 3 verbessern |
 | `M` | **Musik** an/aus schalten |
 | `F` | **Vollbild** an/aus (auch per Button oben in der Mitte, auch in der Spielhalle) |
+| `P` / `Esc` | **Pause** an/aus (Klick setzt fort; `Esc` bricht zuerst einen offenen Modus ab; pausiert automatisch beim Tab-Wechsel) |
 | `R` | **Neustart** — Zurück zur Nationenauswahl (im laufenden Spiel 2× drücken) |
 
 ### Maussteuerung
@@ -98,7 +99,7 @@ Alle Gebäude können auf **maximal Level 3** aufgerüstet werden. Upgrade-Koste
 | Gebäude | Symbol | Farbe | Kosten | Effekt |
 |---------|--------|-------|--------|--------|
 | **Fabrik** | `$` | Gold | 60$ | +15$/s Einkommen pro Level |
-| **Militärbasis** | `M` | Rot | 80$ | +0.5 Mil/s Wachstum pro Level, +3 Mil beim Bau |
+| **Militärbasis** | `M` | Rot | 80$ | +0.5 Mil/s Wachstum und +8 Militär-Obergrenze pro Level, +3 Mil beim Bau |
 | **Forschungslab** | `T` | Blau | 70$ | +2 Tech/s pro Level |
 | **Abwehrsystem** | `D` | Grün | 100$ | +5 Verteidigung pro Level, +5 beim Bau |
 | **Raketensilo** | `R` | Lila | 150$ | +15 Offensivkraft pro Level, +15 beim Bau |
@@ -127,13 +128,20 @@ Jede Nation hat unterschiedliche Startwerte für Militär, Wirtschaft und Techno
 
 ## ⚔️ Kampfsystem
 
+Alle Stellschrauben für Militär und Schaden stehen in `src/geo/balance.js` (`BAL`).
+
+### Militär und KI
+- Militär wächst nur bis zu einer **Obergrenze**: `20 + 8 × Militärbasis-Level` (gilt für Spieler und KI)
+- Die KI baut höchstens **18 Gebäude**, danach rüstet sie nur noch auf
+
 ### Angriffe der KI auf den Spieler
 
 - Ausgelöst wenn Feindseligkeit > 60 (Wahrscheinlichkeit = Feindseligkeit/200) oder > 80 (30% Chance)
-- Angriffsstärke = `KI-Militär × (1 + Runde×0.04) + Zufall(5,15)`
+- Angriffsstärke = `KI-Militär × (1 + Runde×0.015) + Zufall(5,15)`
 - Animierter Raketenstart mit bis zu 8 Raketen
-- **Schadensberechnung:** Schaden = max(0, Stärke - Verteidigung × 1.5)
-  - Schaden > 0: Geldverlust = Schaden × 8, Militärverlust = Schaden × 0.3
+- **Abwehrkraft:** `Verteidigung × 3 + eigenes Militär × 0.6` — Abwehrsysteme und Militärbasen schützen beide
+- **Schadensberechnung:** Schaden = max(0, Stärke − Abwehrkraft)
+  - Schaden > 0: Geldverlust = `min(Schaden × 6, 80 + 8 Sekunden Einkommen)`, Militärverlust = `min(Schaden × 0.3, 40 % des Militärs)`
   - Schaden > 20: Zufälliges Gebäude wird zerstört
   - Schaden > 30: Bildschirm-Riss-Effekt
 - **Atomschlag:** Nur bei Feindseligkeit ≥ 85 setzt die KI Atomwaffen ein (Pilzwolken, +1 Nuklearzähler pro Angriff)

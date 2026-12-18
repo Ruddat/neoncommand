@@ -2,6 +2,7 @@
 import { NATIONS, BLDS, MAP_POS } from './data.js';
 import { rnd, burst, floatText, addLog, sumLevels } from './helpers.js';
 import { playBuildAI } from './audio.js';
+import { growMil, BAL } from './balance.js';
 
 export function createAIState(key) {
   const n = NATIONS[key];
@@ -163,7 +164,7 @@ export function updateAI(key, G, dt, W, H) {
   ai.income = 10 + n.eco * 2 + sumLevels(bl, 'factory', 15);
   ai.money += ai.income * dt;
   ai.tech += sumLevels(bl, 'lab', 2) * dt;
-  ai.mil += (0.5 + sumLevels(bl, 'milbase', 0.5)) * dt;
+  ai.mil = growMil(ai.mil, bl, dt);
   ai.defense = n.mil + sumLevels(bl, 'defense', 5);
   ai.offense = sumLevels(bl, 'silo', 15);
 
@@ -179,7 +180,10 @@ export function updateAI(key, G, dt, W, H) {
   ai.buildTimer += dt;
   const moneyBoost = ai.money > 500 ? 0.7 : ai.money > 300 ? 0.85 : 1;
   const buildInterval = (7 / ai.buildRate * moneyBoost) / buildSpeedMultiplier;
-  if (ai.buildTimer >= buildInterval) { ai.buildTimer = 0; aiBuild(key, G, W, H); }
+  if (ai.buildTimer >= buildInterval) {
+    ai.buildTimer = 0;
+    if (ai.buildings.length < BAL.aiMaxBuildings) aiBuild(key, G, W, H); // cap reached: only upgrades
+  }
 
   ai.upgradeTimer += dt;
   const upgradeSpeed = isAlly ? 1 : buildSpeedMultiplier;

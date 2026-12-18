@@ -7,8 +7,9 @@ import { updateAI, removeAIBuilding } from './ai.js';
 import { drawTitleScreen, drawCountrySelect, drawWorldMap, drawGameOver, drawVictory, menuNationAt } from './renderer.js';
 import { launchAttack, counterAttack, aiVsAiAttack, setDimensions } from './combat.js';
 import { drawHUD, drawIntel, drawBuildBar, setupBuildBarEvents, showNukeConfirm, hideNukeConfirm, setupNukeConfirmEvents } from './ui.js';
+import { growMil } from './balance.js';
 import { arcadeHello, arcadeStart, arcadeFinish, onArcadeMessage } from './arcade.js';
-import { initAudio, playBuild, playAlert, playBoom, playSiren, playSpy, playVictory as playVictorySound, startMusic, stopMusic, updateMusic } from './audio.js';
+import { initAudio, playBuild, playAlert, playBoom, playSiren, playSpy, playVictory as playVictorySound, startMusic, stopMusic, updateMusic, pauseMusic } from './audio.js';
 
 // ====== CANVAS SETUP ======
 const cv = document.getElementById('gc');
@@ -154,7 +155,7 @@ function executeSpyMission(G, targetKey) {
 // ====== GAME LOGIC ======
 function updateGame(dt) {
   if (G.mode !== 'playing') return;
-  if (G.nukeConfirm) return; // world holds its breath while you decide
+  if (G.nukeConfirm || G.paused) return; // world holds its breath (dialog or pause)
 
   // Slow motion
   if (G.slowMo > 0) { G.slowMo -= dt; dt *= G.slowMoFactor; if (G.slowMo <= 0) G.slowMoFactor = 1; }
@@ -169,7 +170,7 @@ function updateGame(dt) {
   G.income = (10 + NATIONS[G.nation].eco * 2 + sumLevels(bl, 'factory', 15)) * winterPenalty;
   G.money += G.income * dt;
   G.tech += sumLevels(bl, 'lab', 2) * dt;
-  G.mil += (0.5 + sumLevels(bl, 'milbase', 0.5)) * dt;
+  G.mil = growMil(G.mil, bl, dt);
   G.defense = NATIONS[G.nation].mil + sumLevels(bl, 'defense', 5);
   G.offense = sumLevels(bl, 'silo', 15);
 
@@ -465,6 +466,18 @@ function processTurn() {
 }
 
 // ====== DRAW ======
+function drawPauseOverlay() {
+  cx.save();
+  cx.fillStyle = 'rgba(4,7,20,.7)'; cx.fillRect(0, 0, W, H);
+  cx.textAlign = 'center';
+  cx.shadowColor = '#00d9ff'; cx.shadowBlur = 30;
+  cx.fillStyle = '#00d9ff'; cx.font = `900 ${Math.min(64, W / 10)}px Orbitron, Arial`;
+  cx.fillText('PAUSE', W / 2, H / 2);
+  cx.shadowBlur = 0; cx.fillStyle = '#aab'; cx.font = '15px "Share Tech Mono", Arial';
+  cx.fillText('P / Esc oder Klick: weiterspielen', W / 2, H / 2 + 40);
+  cx.restore();
+}
+
 function draw() {
   cx.save();
   if (G.shake > 0) cx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
@@ -488,6 +501,8 @@ function draw() {
     const pulse = Math.sin(Date.now() * 0.002) * 0.5 + 0.5;
     cx.save(); cx.fillStyle = `rgba(136,204,255,${pulse * 0.04})`; cx.fillRect(0, 0, W, H); cx.restore();
   }
+
+  if (G.paused && G.mode === 'playing') drawPauseOverlay();
 
   drawHUD(G); drawIntel(G); drawBuildBar(G);
 }
@@ -537,6 +552,23 @@ onArcadeMessage(d => {
 });
 arcadeHello();
 
+// ====== PAUSE (P / Esc, click to resume, auto when the tab is hidden) ======
+function setPaused(p, reason = '') {
+  if (G.mode !== 'playing' || G.nukeConfirm || G.paused === p) return;
+  G.paused = p;
+  if (p) { pauseMusic(); addLog(G, `\u23F8\uFE0F Pause${reason}`, 'c'); }
+  else addLog(G, '\u25B6\uFE0F Weiter geht\u2019s!', 'c');
+}
+
+function cancelModes() {
+  const any = G.nukeMode || G.attackMode || G.diplomacyMode || G.spyMode || G.selected === '__upgrade';
+  G.nukeMode = G.attackMode = G.diplomacyMode = G.spyMode = false;
+  if (G.selected === '__upgrade') G.selected = 'factory';
+  return any;
+}
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true, ' (Fenster verlassen)'); });
+
 // ====== INPUT ======
 cv.addEventListener('mousemove', e => { G.mouseX = e.clientX; G.mouseY = e.clientY; });
 
@@ -563,6 +595,7 @@ cv.addEventListener('click', e => {
   }
   if (G.mode === 'playing') {
     if (G.nukeConfirm) return;
+    if (G.paused) { setPaused(false); return; }
     // Nuclear target mode
     if (G.nukeMode) {
       for (const k of G.enemyNations) {
@@ -704,6 +737,14 @@ addEventListener('keydown', e => {
     return;
   }
   if (G.mode !== 'playing') return;
+  if (e.key === 'p' || e.key === 'P') { setPaused(!G.paused); return; }
+  if (e.key === 'Escape') {
+    if (G.paused) setPaused(false);
+    else if (cancelModes()) addLog(G, 'Abgebrochen', 'c');
+    else setPaused(true);
+    return;
+  }
+  if (G.paused) return; // other keys wait until the game runs again
   if (e.key === '1') G.selected = 'factory';
   if (e.key === '2') G.selected = 'milbase';
   if (e.key === '3') G.selected = 'lab';
@@ -744,7 +785,6 @@ addEventListener('keydown', e => {
   }
   if (e.key === '6') G.selected = 'spyhq';
   if (e.key === 'n' || e.key === 'N') { toggleNukeMode(); return; }
-  if (e.key === 'Escape' && G.nukeMode) { G.nukeMode = false; addLog(G, 'Atomschlag abgebrochen', 'c'); return; }
   if (e.key === 'm' || e.key === 'M') {
     if (G.musicPlaying) { stopMusic(G); addLog(G, '\u{1F507} Musik aus', 'c'); }
     else { startMusic(G); addLog(G, '\u{1F3B5} Musik an', 'g'); }
