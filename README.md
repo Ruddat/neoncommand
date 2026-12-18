@@ -76,6 +76,7 @@ Das Spiel läuft unter Vite, Laragon (`neoncommand.test`) und als gebauter Ordne
 | `X` | **Spionage-Modus** — Spionagemission gegen eine Nation starten |
 | `U` | **Upgrade-Modus** — Gebäude auf Level 3 verbessern |
 | `M` | **Musik** an/aus schalten |
+| `F` | **Vollbild** an/aus (auch per Button oben in der Mitte, auch in der Spielhalle) |
 | `R` | **Neustart** — Zurück zur Nationenauswahl (im laufenden Spiel 2× drücken) |
 
 ### Maussteuerung

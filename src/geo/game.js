@@ -660,8 +660,24 @@ cv.addEventListener('click', e => {
   }
 });
 
+// ====== FULLSCREEN (button + F, also inside the Spielhalle iframe) ======
+const fsBtn = document.getElementById('fsbtn');
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+}
+function updateFullscreenButton() {
+  if (!fsBtn) return;
+  fsBtn.hidden = !document.fullscreenEnabled; // e.g. an iframe without allowfullscreen
+  fsBtn.textContent = document.fullscreenElement ? '\u26F6 Vollbild beenden [F]' : '\u26F6 Vollbild [F]';
+}
+fsBtn?.addEventListener('click', () => { toggleFullscreen(); fsBtn.blur(); });
+document.addEventListener('fullscreenchange', updateFullscreenButton);
+updateFullscreenButton();
+
 addEventListener('keydown', e => {
   initAudio();
+  if ((e.key === 'f' || e.key === 'F') && !G.nukeConfirm) { toggleFullscreen(); return; }
   // Title screen: any key transitions to menu
   if (G.mode === 'title') {
     G.mode = 'menu';

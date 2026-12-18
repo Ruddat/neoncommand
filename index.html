@@ -42,6 +42,16 @@
     }
 
     /* ====== DEFCON INDICATOR (top-center) ====== */
+    /* ====== FULLSCREEN BUTTON (top-center, below DEFCON) ====== */
+    .fs-btn{
+      position:fixed;top:52px;left:50%;transform:translateX(-50%);
+      padding:3px 12px;border-radius:6px;cursor:pointer;
+      font-family:'Share Tech Mono',monospace;font-size:11px;color:#00d9ff;
+      background:rgba(4,7,20,.85);border:1px solid rgba(0,217,255,.35);
+      box-shadow:0 0 10px rgba(0,217,255,.15);transition:all .15s;
+    }
+    .fs-btn:hover{background:rgba(0,217,255,.12);box-shadow:0 0 16px rgba(0,217,255,.4)}
+    .fs-btn[hidden]{display:none}
     .defcon{
       position:fixed;top:10px;left:50%;transform:translateX(-50%);
       padding:6px 24px;border-radius:6px;
@@ -168,6 +178,7 @@
   <div id="defcon" class="defcon"></div>
   <div id="log" class="log"></div>
   <div id="buildbar" class="build-bar"></div>
+  <button id="fsbtn" class="fs-btn" type="button" title="Vollbild an/aus (F)" hidden>&#x26F6; Vollbild [F]</button>
 </div>
 <div id="nukeconfirm" class="nuke-confirm" hidden></div>
 
